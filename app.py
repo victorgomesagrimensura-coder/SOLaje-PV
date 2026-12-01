@@ -3,6 +3,10 @@ import json
 import uuid
 import math
 import datetime as dt
+import zipfile
+import tempfile
+import shutil
+from pathlib import Path
 from functools import wraps
 from flask import Flask, render_template, request, jsonify, send_from_directory, session
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -668,10 +672,39 @@ def gerar_modulos_offset(polygon, angle, mod_l, mod_w, espacamento, offset_steps
                 melhor = modulos
     return [rotate(m, angle, origin=polygon.centroid, use_radians=False) for m in melhor]
 
+def _abrir_vetor_upload(caminho):
+    """Abre GPKG ou Shapefile ZIP enviado pelo navegador e retorna GeoDataFrame.
+    Para ZIP, extrai em diretório temporário e procura o primeiro .shp.
+    """
+    ext = Path(caminho).suffix.lower()
+    if ext == '.zip':
+        tmpdir = tempfile.mkdtemp(prefix='solaje_vec_')
+        with zipfile.ZipFile(caminho, 'r') as z:
+            z.extractall(tmpdir)
+        shp_files = list(Path(tmpdir).rglob('*.shp'))
+        if not shp_files:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            raise ValueError('O arquivo ZIP não contém um Shapefile (.shp) válido.')
+        gdf = gpd.read_file(str(shp_files[0]))
+        return gdf, tmpdir
+    gdf = gpd.read_file(caminho)
+    return gdf, None
+
+def _validar_vetor(gdf):
+    if gdf.empty:
+        raise ValueError('O arquivo vetorial não possui feições.')
+    if gdf.crs is None:
+        raise ValueError('O arquivo vetorial não possui sistema de referência (CRS). Defina o CRS no QGIS antes de exportar.')
+    if not gdf.crs.is_projected:
+        raise ValueError(f'O arquivo vetorial está em {gdf.crs}. Para o cálculo de áreas e módulos, exporte em um CRS projetado métrico, como SIRGAS 2000 / UTM.')
+    gdf = gdf[gdf.geometry.notna() & ~gdf.geometry.is_empty].copy()
+    if gdf.empty:
+        raise ValueError('O arquivo vetorial não possui geometrias válidas.')
+    return gdf
+
 def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, potencia, raster_irradiancia_path=None):
-    telhados = gpd.read_file(geopackage_path)
-    if telhados.crs is None or not telhados.crs.is_projected:
-        raise ValueError("A camada precisa estar em um sistema de coordenadas projetado (ex: UTM, SIRGAS 2000).")
+    telhados, _tmpdir = _abrir_vetor_upload(geopackage_path)
+    telhados = _validar_vetor(telhados)
 
     todos_modulos = []
     resultados = []
@@ -706,8 +739,13 @@ def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, poten
 
     if raster_irradiancia_path:
         with rasterio.open(raster_irradiancia_path) as src:
-            stats = zonal_stats(telhados.geometry, raster_irradiancia_path, stats="median", nodata=src.nodata)
-        telhados["irr_kwh_m2"] = [s["median"] if s["median"] is not None else 0 for s in stats]
+            if src.crs is None:
+                raise ValueError('O raster TIF não possui CRS georreferenciado.')
+            # Zonal statistics exige que vetor e raster estejam no mesmo CRS.
+            # O cálculo dos módulos continua no CRS métrico original do vetor.
+            telhados_raster = telhados.to_crs(src.crs)
+            stats = zonal_stats(telhados_raster.geometry, raster_irradiancia_path, stats="median", nodata=src.nodata)
+        telhados["irr_kwh_m2"] = [float(s["median"]) if s["median"] is not None else 0.0 for s in stats]
         telhados["_median"] = telhados["irr_kwh_m2"]
 
     modulos_gdf = gpd.GeoDataFrame(geometry=todos_modulos, crs=telhados.crs)
@@ -956,16 +994,22 @@ def preview():
     if file.filename == '':
         return jsonify({"erro": "Nenhum arquivo selecionado"}), 400
 
-    filepath = os.path.join(UPLOAD_FOLDER, file.filename)
+    safe_name = os.path.basename(file.filename)
+    filepath = os.path.join(UPLOAD_FOLDER, f"preview_{uuid.uuid4().hex[:8]}_{safe_name}")
     file.save(filepath)
-
+    tmpdir = None
     try:
-        gdf = gpd.read_file(filepath)
+        gdf, tmpdir = _abrir_vetor_upload(filepath)
+        if gdf.crs is None:
+            raise ValueError('O arquivo vetorial não possui CRS definido.')
         gdf_4326 = gdf.to_crs(epsg=4326)
         geojson_data = json.loads(gdf_4326.to_json())
         return jsonify({"sucesso": True, "geojson": geojson_data})
     except Exception as e:
         return jsonify({"erro": f"Erro ao ler o arquivo espacial: {str(e)}"}), 500
+    finally:
+        if tmpdir:
+            shutil.rmtree(tmpdir, ignore_errors=True)
 
 @app.route('/processar', methods=['POST'])
 @login_required
@@ -989,12 +1033,13 @@ def processar():
         file_raster.save(raster_path)
 
     try:
+        recuo_valor = float(request.form.get('recuo', 0) or 0)
         resultado_path, telhados, modulos_gdf, total_modulos, total_potencia = executar_otimizacao(
             geopackage_path=gpkg_path,
             mod_l=float(request.form['mod_l']),
             mod_w=float(request.form['mod_w']),
             espacamento=float(request.form['espacamento']),
-            recuo=float(request.form['recuo']),
+            recuo=recuo_valor,
             potencia=float(request.form['potencia']),
             raster_irradiancia_path=raster_path
         )
@@ -1066,7 +1111,7 @@ def processar():
             "mapa_html": nome_mapa
         })
     except Exception as e:
-        return jsonify({"erro": str(e)}), 500
+        return jsonify({"erro": f"Falha no processamento SIG: {str(e)}"}), 500
 
 if __name__ == '__main__':
     app.run(debug=True)
