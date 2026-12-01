@@ -673,20 +673,61 @@ def gerar_modulos_offset(polygon, angle, mod_l, mod_w, espacamento, offset_steps
     return [rotate(m, angle, origin=polygon.centroid, use_radians=False) for m in melhor]
 
 def _abrir_vetor_upload(caminho):
-    """Abre GPKG ou Shapefile ZIP enviado pelo navegador e retorna GeoDataFrame.
-    Para ZIP, extrai em diretório temporário e procura o primeiro .shp.
+    """Abre GPKG ou Shapefile ZIP enviado pelo navegador.
+    No GPKG, procura automaticamente a primeira camada vetorial com
+    geometrias de área, evitando selecionar por engano uma camada auxiliar.
+    Para ZIP, extrai e procura o primeiro Shapefile disponível.
     """
     ext = Path(caminho).suffix.lower()
     if ext == '.zip':
         tmpdir = tempfile.mkdtemp(prefix='solaje_vec_')
-        with zipfile.ZipFile(caminho, 'r') as z:
-            z.extractall(tmpdir)
-        shp_files = list(Path(tmpdir).rglob('*.shp'))
-        if not shp_files:
+        try:
+            with zipfile.ZipFile(caminho, 'r') as z:
+                z.extractall(tmpdir)
+            shp_files = list(Path(tmpdir).rglob('*.shp'))
+            if not shp_files:
+                raise ValueError('O arquivo ZIP não contém um Shapefile (.shp) válido.')
+            # Preferir uma camada poligonal quando houver mais de um SHP.
+            for shp in shp_files:
+                try:
+                    candidate = gpd.read_file(str(shp))
+                    if not candidate.empty and candidate.geometry.geom_type.isin(['Polygon','MultiPolygon']).any():
+                        return candidate, tmpdir
+                except Exception:
+                    continue
+            return gpd.read_file(str(shp_files[0])), tmpdir
+        except Exception:
             shutil.rmtree(tmpdir, ignore_errors=True)
-            raise ValueError('O arquivo ZIP não contém um Shapefile (.shp) válido.')
-        gdf = gpd.read_file(str(shp_files[0]))
-        return gdf, tmpdir
+            raise
+
+    if ext in ('.gpkg', '.geopackage'):
+        try:
+            layers = gpd.list_layers(caminho)
+        except Exception as e:
+            raise ValueError(f'Não foi possível listar as camadas do GeoPackage: {e}')
+
+        # 1) Preferir camadas declaradamente poligonais.
+        for _, row in layers.iterrows():
+            geom_type = str(row.get('geometry_type', '') or '').lower()
+            if 'polygon' in geom_type:
+                candidate = gpd.read_file(caminho, layer=row['name'])
+                if not candidate.empty:
+                    return candidate, None
+
+        # 2) Fallback: procurar a primeira camada com geometrias de área.
+        for _, row in layers.iterrows():
+            try:
+                candidate = gpd.read_file(caminho, layer=row['name'])
+                if not candidate.empty and candidate.geometry.geom_type.isin(['Polygon','MultiPolygon']).any():
+                    return candidate, None
+            except Exception:
+                continue
+
+        # 3) Último recurso: primeira camada vetorial.
+        if len(layers) > 0:
+            return gpd.read_file(caminho, layer=layers.iloc[0]['name']), None
+        raise ValueError('O GeoPackage não possui camadas vetoriais.')
+
     gdf = gpd.read_file(caminho)
     return gdf, None
 
@@ -700,6 +741,10 @@ def _validar_vetor(gdf):
     gdf = gdf[gdf.geometry.notna() & ~gdf.geometry.is_empty].copy()
     if gdf.empty:
         raise ValueError('O arquivo vetorial não possui geometrias válidas.')
+    tipos = set(gdf.geometry.geom_type.dropna().tolist())
+    if not tipos.intersection({'Polygon', 'MultiPolygon'}):
+        raise ValueError('A camada selecionada não contém polígonos de telhado. No GeoPackage, selecione/exporte a camada de telhados em Polygon/MultiPolygon.')
+    gdf = gdf[gdf.geometry.geom_type.isin(['Polygon','MultiPolygon'])].copy()
     return gdf
 
 def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, potencia, raster_irradiancia_path=None):
@@ -1033,7 +1078,9 @@ def processar():
         file_raster.save(raster_path)
 
     try:
+        app.logger.info('[SOLaje] Iniciando processamento SIG: gpkg=%s raster=%s', os.path.basename(gpkg_path), os.path.basename(raster_path) if raster_path else 'nenhum')
         recuo_valor = float(request.form.get('recuo', 0) or 0)
+        app.logger.info('[SOLaje] Calculando módulos e integração espacial...')
         resultado_path, telhados, modulos_gdf, total_modulos, total_potencia = executar_otimizacao(
             geopackage_path=gpkg_path,
             mod_l=float(request.form['mod_l']),
@@ -1044,6 +1091,7 @@ def processar():
             raster_irradiancia_path=raster_path
         )
         
+        app.logger.info('[SOLaje] Otimização concluída: %s módulos / %.2f kWp', total_modulos, total_potencia)
         preco_kit_base = float(request.form.get('preco_kit', 0))
         kwp_kit_base = float(request.form.get('kwp_kit', 1))
         
