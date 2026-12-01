@@ -798,12 +798,14 @@ def upload_mesh_3d():
 @login_required
 def processar_mesh_3d():
     log_use('analise_3d','/processar_mesh_3d')
-    """Executa os cálculos avançados de engenharia fotovoltaica e financeira para o design 3D Mesh"""
+    """Executa os cálculos do modo 3D. Aceita JSON e FormData para compatibilidade com o frontend."""
     try:
-        dados = request.get_json()
+        # O frontend envia FormData porque o mesmo formulário pode carregar TIF/arquivos.
+        # Também aceitamos JSON para manter compatibilidade com chamadas antigas.
+        dados = request.form.to_dict() if request.form else (request.get_json(silent=True) or {})
         if not dados:
-            return jsonify({"erro": "Dados inválidos"}), 400
-            
+            return jsonify({"erro": "Dados inválidos ou formulário vazio."}), 400
+
         area_desenhada = float(dados.get('area', 0))
         inclinação = float(dados.get('inclination', 0))
         azimute = float(dados.get('azimuth', 0))
@@ -815,7 +817,11 @@ def processar_mesh_3d():
         kwp_kit_base = float(dados.get('kwp_kit', 1))
 
         # Otimização espacial na superfície inclinada da malha
-        total_modulos = calcular_paineis_no_mesh_3d(area_desenhada, inclinação, mod_l, mod_w, espacamento)
+        total_modulos_calculado = calcular_paineis_no_mesh_3d(area_desenhada, inclinação, mod_l, mod_w, espacamento)
+        # Quando o usuário já renderizou as placas sobre a geometria 3D, usamos a
+        # quantidade efetivamente exibida para manter o resultado coerente com o desenho.
+        paineis_renderizados = int(float(dados.get('paineis_renderizados', 0) or 0))
+        total_modulos = paineis_renderizados if paineis_renderizados > 0 else total_modulos_calculado
         total_potencia = round(total_modulos * potencia, 2)
 
         # Fatores de performance ajustados conforme orientação tridimensional (Azimute e Inclinação)
@@ -873,6 +879,71 @@ def processar_mesh_3d():
         })
     except Exception as e:
         return jsonify({"erro": str(e)}), 500
+
+@app.route('/processar_draw_livre', methods=['POST'])
+@login_required
+def processar_draw_livre():
+    """Processa o polígono desenhado no mapa sem depender de arquivo vetorial externo."""
+    log_use('analise_draw','/processar_draw_livre')
+    try:
+        area_desenhada = float(request.form.get('area', 0) or 0)
+        geojson_text = request.form.get('geojson', '')
+        if area_desenhada <= 0:
+            return jsonify({"erro": "A área desenhada é inválida ou igual a zero."}), 400
+        if not geojson_text:
+            return jsonify({"erro": "O polígono desenhado não foi enviado."}), 400
+
+        mod_l = float(request.form.get('mod_l', 1.94))
+        mod_w = float(request.form.get('mod_w', 0.99))
+        espacamento = float(request.form.get('espacamento', 0.50))
+        potencia = float(request.form.get('potencia', 0.585))
+        preco_kit_base = float(request.form.get('preco_kit', 0) or 0)
+        kwp_kit_base = float(request.form.get('kwp_kit', 1) or 1)
+
+        total_modulos = calcular_paineis_no_mesh_3d(area_desenhada, 0, mod_l, mod_w, espacamento)
+        total_potencia = round(total_modulos * potencia, 2)
+        pr_ajustado = PR_BASE
+        energia_total_gerada = total_potencia * IRRADIANCIA_PADRAO_KWH_M2_ANO * pr_ajustado
+        rendimento_especifico = energia_total_gerada / total_potencia if total_potencia > 0 else 0
+        co2_ev = energia_total_gerada * CO2_EMISSION_FACTOR
+        receita_ano = energia_total_gerada * TARIFA_ENERGIA_KWH
+        if preco_kit_base > 0 and kwp_kit_base > 0:
+            investimento_estimado = (total_potencia / kwp_kit_base) * preco_kit_base
+        else:
+            investimento_estimado = total_potencia * CUSTO_KWP_INSTALADO
+        payback = investimento_estimado / receita_ano if receita_ano > 0 else float('inf')
+        anos_estimados_payback = max(int(payback) + 5, 10) if payback != float('inf') else 10
+        qtd_inv = math.ceil(total_modulos / MODULOS_POR_INVERSOR) if total_modulos > 0 else 0
+
+        run_id = str(uuid.uuid4())[:8]
+        mensal_gerada = {mes: energia_total_gerada * FRACAO_MENSAL_ENERGIA[mes] for mes in FRACAO_MENSAL_ENERGIA}
+        consumo_fixo_mensal_exemplo = {mes: 300 for mes in FRACAO_MENSAL_ENERGIA}
+        caminho_grafico_mensal = salvar_grafico_mensal(mensal_gerada, UPLOAD_FOLDER, run_id)
+        caminho_grafico_payback = salvar_grafico_payback(investimento_estimado, receita_ano, anos_estimados_payback, UPLOAD_FOLDER, run_id)
+        caminho_grafico_comparado = salvar_grafico_mensal_comparado(mensal_gerada, consumo_fixo_mensal_exemplo, UPLOAD_FOLDER, run_id)
+
+        nome_geojson = f"desenho_livre_{run_id}.geojson"
+        with open(os.path.join(UPLOAD_FOLDER, nome_geojson), 'w', encoding='utf-8') as f:
+            json.dump(json.loads(geojson_text), f, ensure_ascii=False)
+
+        nome_pdf = f"relatorio_draw_{run_id}.pdf"
+        caminho_pdf = os.path.join(UPLOAD_FOLDER, nome_pdf)
+        gerar_pdf_relatorio(
+            caminho_pdf, total_potencia, energia_total_gerada, rendimento_especifico, pr_ajustado * 100, total_modulos, co2_ev,
+            caminho_grafico_mensal, sombreamento_medio_percentual=0.0,
+            caminho_grafico_payback=caminho_grafico_payback, caminho_grafico_comparado=caminho_grafico_comparado,
+            investimento_total=investimento_estimado, receita_ano=receita_ano, payback_anos=payback, inversores_necessarios=qtd_inv
+        )
+        return jsonify({
+            "sucesso": True, "arquivo": nome_geojson, "total_modulos": total_modulos,
+            "total_potencia": total_potencia, "investimento_estimado": round(investimento_estimado, 2),
+            "energia_total": round(energia_total_gerada, 2), "rendimento_especifico": round(rendimento_especifico, 2),
+            "pr_value": round(pr_ajustado * 100, 2), "co2_ev": round(co2_ev, 2),
+            "receita_ano": round(receita_ano, 2), "payback": round(payback, 1) if payback != float('inf') else "N/A",
+            "relatorio_pdf": nome_pdf
+        })
+    except Exception as e:
+        return jsonify({"erro": f"Falha no processamento do desenho: {str(e)}"}), 500
 
 @app.route('/preview', methods=['POST'])
 @login_required
