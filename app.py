@@ -21,7 +21,7 @@ from shapely.affinity import rotate
 from rasterstats import zonal_stats
 import rasterio
 
-# Configuração para o matplotlib não tentar abrir janelas na interface do servidor web
+# Configuração para o matplotlib não tentar abrir janelas no servidor
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -35,7 +35,7 @@ import folium
 from branca.colormap import LinearColormap
 
 app = Flask(__name__)
-app.secret_key = os.environ.get('SECRET_KEY', 'CHANGE-ME-IN-RENDER')
+app.secret_key = os.environ.get('SECRET_KEY', 'CHANGE-ME-IN-RENDER-SECRET-KEY-12345')
 DATABASE_URL = os.environ.get('DATABASE_URL', '')
 DB_READY = False
 
@@ -69,36 +69,36 @@ def db_init():
             conn.commit()
 
 def current_user():
-    uid=session.get('user_id')
+    uid = session.get('user_id')
     if not uid: return None
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute('SELECT id,nome,usuario,acesso,ativo,ultimo_acesso FROM usuarios WHERE id=%s',(uid,))
+            cur.execute('SELECT id,nome,usuario,acesso,ativo,ultimo_acesso FROM usuarios WHERE id=%s', (uid,))
             return cur.fetchone()
 
 def login_required(fn):
     @wraps(fn)
-    def wrapper(*args,**kwargs):
+    def wrapper(*args, **kwargs):
         if not session.get('user_id'):
-            return jsonify({'erro':'Sessão expirada. Faça login novamente.'}),401
-        return fn(*args,**kwargs)
+            return jsonify({'erro': 'Sessão expirada. Faça login novamente.'}), 401
+        return fn(*args, **kwargs)
     return wrapper
 
 def admin_required(fn):
     @wraps(fn)
-    def wrapper(*args,**kwargs):
-        u=current_user()
-        if not u or u['acesso']!='Administrador': return jsonify({'erro':'Acesso administrativo não autorizado.'}),403
-        return fn(*args,**kwargs)
+    def wrapper(*args, **kwargs):
+        u = current_user()
+        if not u or u['acesso'] != 'Administrador': return jsonify({'erro': 'Acesso administrativo não autorizado.'}), 403
+        return fn(*args, **kwargs)
     return wrapper
 
 def log_use(funcao, rota=None):
     try:
-        uid=session.get('user_id')
+        uid = session.get('user_id')
         if uid:
             with db_conn() as conn:
                 with conn.cursor() as cur:
-                    cur.execute('INSERT INTO uso_eventos(usuario_id,funcao,rota) VALUES(%s,%s,%s)',(uid,funcao,rota or request.path))
+                    cur.execute('INSERT INTO uso_eventos(usuario_id,funcao,rota) VALUES(%s,%s,%s)', (uid, funcao, rota or request.path))
                     conn.commit()
     except Exception:
         pass
@@ -110,101 +110,102 @@ def ensure_database():
         try:
             db_init()
             DB_READY = True
-        except Exception:
-            pass
+        except Exception as e:
+            app.logger.warning(f"Aviso na inicialização do Banco de Dados: {e}")
 
 @app.route('/api/auth/register', methods=['POST'])
 def api_register():
-    data=request.get_json(silent=True) or {}
-    nome=str(data.get('nome','')).strip(); usuario=str(data.get('usuario','')).strip().lower(); senha=str(data.get('senha',''))
-    if len(nome)<2 or len(usuario)<3 or len(senha)<6: return jsonify({'erro':'Preencha nome, usuário e uma senha com pelo menos 6 caracteres.'}),400
+    data = request.get_json(silent=True) or {}
+    nome = str(data.get('nome', '')).strip(); usuario = str(data.get('usuario', '')).strip().lower(); senha = str(data.get('senha', ''))
+    if len(nome) < 2 or len(usuario) < 3 or len(senha) < 6:
+        return jsonify({'erro': 'Preencha nome, usuário e uma senha com pelo menos 6 caracteres.'}), 400
     try:
         with db_conn() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute('SELECT COUNT(*) AS n FROM usuarios'); primeiro=(cur.fetchone()['n']==0)
-                cur.execute('INSERT INTO usuarios(nome,usuario,senha_hash,acesso) VALUES(%s,%s,%s,%s) RETURNING id,nome,usuario,acesso',(nome,usuario,generate_password_hash(senha),'Administrador' if primeiro else 'Usuario'))
-                u=cur.fetchone(); conn.commit()
-        return jsonify({'sucesso':True,'mensagem':'Conta criada com sucesso.','usuario':dict(u)})
+                cur.execute('SELECT COUNT(*) AS n FROM usuarios'); primeiro = (cur.fetchone()['n'] == 0)
+                cur.execute('INSERT INTO usuarios(nome,usuario,senha_hash,acesso) VALUES(%s,%s,%s,%s) RETURNING id,nome,usuario,acesso', 
+                            (nome, usuario, generate_password_hash(senha), 'Administrador' if primeiro else 'Usuario'))
+                u = cur.fetchone(); conn.commit()
+        return jsonify({'sucesso': True, 'mensagem': 'Conta criada com sucesso.', 'usuario': dict(u)})
     except psycopg2.errors.UniqueViolation:
-        return jsonify({'erro':'Este usuário já existe.'}),409
-    except Exception as e: return jsonify({'erro':str(e)}),500
+        return jsonify({'erro': 'Este usuário já existe.'}), 409
+    except Exception as e: return jsonify({'erro': str(e)}), 500
 
 @app.route('/api/auth/login', methods=['POST'])
 def api_login():
-    data=request.get_json(silent=True) or {}; usuario=str(data.get('usuario','')).strip().lower(); senha=str(data.get('senha',''))
+    data = request.get_json(silent=True) or {}; usuario = str(data.get('usuario', '')).strip().lower(); senha = str(data.get('senha', ''))
     try:
         with db_conn() as conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-                cur.execute('SELECT id,nome,usuario,senha_hash,acesso,ativo FROM usuarios WHERE usuario=%s',(usuario,)); u=cur.fetchone()
-                if not u or not u['ativo'] or not check_password_hash(u['senha_hash'],senha): return jsonify({'erro':'Usuário ou senha inválidos.'}),401
-                cur.execute('UPDATE usuarios SET ultimo_acesso=NOW() WHERE id=%s',(u['id'],)); conn.commit()
-        session['user_id']=u['id']; log_use('login','/api/auth/login')
-        return jsonify({'sucesso':True,'usuario':{'id':u['id'],'nome':u['nome'],'usuario':u['usuario'],'acesso':u['acesso']}})
-    except Exception as e: return jsonify({'erro':str(e)}),500
+                cur.execute('SELECT id,nome,usuario,senha_hash,acesso,ativo FROM usuarios WHERE usuario=%s', (usuario,)); u = cur.fetchone()
+                if not u or not u['ativo'] or not check_password_hash(u['senha_hash'], senha): return jsonify({'erro': 'Usuário ou senha inválidos.'}), 401
+                cur.execute('UPDATE usuarios SET ultimo_acesso=NOW() WHERE id=%s', (u['id'],)); conn.commit()
+        session['user_id'] = u['id']; log_use('login', '/api/auth/login')
+        return jsonify({'sucesso': True, 'usuario': {'id': u['id'], 'nome': u['nome'], 'usuario': u['usuario'], 'acesso': u['acesso']}})
+    except Exception as e: return jsonify({'erro': str(e)}), 500
 
 @app.route('/api/auth/me')
 def api_me():
-    u=current_user()
-    if not u: return jsonify({'erro':'Não autenticado.'}),401
-    return jsonify({'usuario':dict(u)})
+    u = current_user()
+    if not u: return jsonify({'erro': 'Não autenticado.'}), 401
+    return jsonify({'usuario': dict(u)})
 
 @app.route('/api/auth/logout', methods=['POST'])
 def api_logout():
-    session.clear(); return jsonify({'sucesso':True})
+    session.clear(); return jsonify({'sucesso': True})
 
 @app.route('/api/dashboard')
 @login_required
 def api_dashboard():
-    u=current_user(); log_use('dashboard','/api/dashboard')
+    u = current_user(); log_use('dashboard', '/api/dashboard')
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute("SELECT id,nome,descricao,total_potencia,TO_CHAR(atualizado_em,'DD/MM/YYYY HH24:MI') AS updated_at FROM projetos WHERE usuario_id=%s ORDER BY atualizado_em DESC",(u['id'],)); projetos=cur.fetchall()
-            cur.execute("SELECT COUNT(*) AS n, COALESCE(SUM(total_potencia),0) AS kwp FROM projetos WHERE usuario_id=%s",(u['id'],)); p=cur.fetchone()
-            cur.execute("SELECT COUNT(*) AS n FROM uso_eventos WHERE usuario_id=%s AND funcao NOT IN ('login','dashboard')",(u['id'],)); a=cur.fetchone()['n']
-    return jsonify({'stats':{'projetos':p['n'],'potencia_kwp':float(p['kwp'] or 0),'analises':a,'ultimo_acesso':u['ultimo_acesso'].strftime('%d/%m/%Y %H:%M') if u['ultimo_acesso'] else 'agora'},'projetos':[dict(x) for x in projetos]})
+            cur.execute("SELECT id,nome,descricao,total_potencia,TO_CHAR(atualizado_em,'DD/MM/YYYY HH24:MI') AS updated_at FROM projetos WHERE usuario_id=%s ORDER BY atualizado_em DESC", (u['id'],)); projetos = cur.fetchall()
+            cur.execute("SELECT COUNT(*) AS n, COALESCE(SUM(total_potencia),0) AS kwp FROM projetos WHERE usuario_id=%s", (u['id'],)); p = cur.fetchone()
+            cur.execute("SELECT COUNT(*) AS n FROM uso_eventos WHERE usuario_id=%s AND funcao NOT IN ('login','dashboard')", (u['id'],)); a = cur.fetchone()['n']
+    return jsonify({'stats': {'projetos': p['n'], 'potencia_kwp': float(p['kwp'] or 0), 'analises': a, 'ultimo_acesso': u['ultimo_acesso'].strftime('%d/%m/%Y %H:%M') if u['ultimo_acesso'] else 'agora'}, 'projetos': [dict(x) for x in projetos]})
 
 @app.route('/api/projects', methods=['POST'])
 @login_required
 def create_project():
-    d=request.get_json(silent=True) or {}; nome=str(d.get('nome','Projeto sem nome')).strip()[:180] or 'Projeto sem nome'; desc=str(d.get('descricao',''))
+    d = request.get_json(silent=True) or {}; nome = str(d.get('nome', 'Projeto sem nome')).strip()[:180] or 'Projeto sem nome'; desc = str(d.get('descricao', ''))
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute('INSERT INTO projetos(usuario_id,nome,descricao) VALUES(%s,%s,%s) RETURNING id,nome,descricao,total_potencia,atualizado_em',(session['user_id'],nome,desc)); p=cur.fetchone(); conn.commit()
-    log_use('projeto_criado','/api/projects'); return jsonify({'project':dict(p)})
+            cur.execute('INSERT INTO projetos(usuario_id,nome,descricao) VALUES(%s,%s,%s) RETURNING id,nome,descricao,total_potencia,atualizado_em', (session['user_id'], nome, desc)); p = cur.fetchone(); conn.commit()
+    log_use('projeto_criado', '/api/projects'); return jsonify({'project': dict(p)})
 
-@app.route('/api/projects/<int:pid>', methods=['GET','PUT','DELETE'])
+@app.route('/api/projects/<int:pid>', methods=['GET', 'PUT', 'DELETE'])
 @login_required
 def project_api(pid):
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute('SELECT * FROM projetos WHERE id=%s AND usuario_id=%s',(pid,session['user_id'])); p=cur.fetchone()
-            if not p: return jsonify({'erro':'Projeto não encontrado.'}),404
-            if request.method=='GET': return jsonify({'project':dict(p)})
-            if request.method=='DELETE':
-                cur.execute('DELETE FROM projetos WHERE id=%s AND usuario_id=%s',(pid,session['user_id'])); conn.commit(); log_use('projeto_excluido','/api/projects'); return jsonify({'sucesso':True})
-            d=request.get_json(silent=True) or {}; nome=str(d.get('nome',p['nome'])).strip()[:180] or p['nome']; desc=str(d.get('descricao',p['descricao'] or '')); resultado=d.get('resultado',p['resultado']) or {}; potencia=float(d.get('total_potencia',resultado.get('total_potencia',p['total_potencia'] or 0)) or 0)
-            cur.execute("UPDATE projetos SET nome=%s,descricao=%s,resultado=%s,total_potencia=%s,atualizado_em=NOW() WHERE id=%s RETURNING id,nome,descricao,total_potencia,TO_CHAR(atualizado_em,'DD/MM/YYYY HH24:MI') AS updated_at",(nome,desc,psycopg2.extras.Json(resultado),potencia,pid)); p=cur.fetchone(); conn.commit()
-    log_use('projeto_salvo','/api/projects'); return jsonify({'project':dict(p)})
+            cur.execute('SELECT * FROM projetos WHERE id=%s AND usuario_id=%s', (pid, session['user_id'])); p = cur.fetchone()
+            if not p: return jsonify({'erro': 'Projeto não encontrado.'}), 404
+            if request.method == 'GET': return jsonify({'project': dict(p)})
+            if request.method == 'DELETE':
+                cur.execute('DELETE FROM projetos WHERE id=%s AND usuario_id=%s', (pid, session['user_id'])); conn.commit(); log_use('projeto_excluido', '/api/projects'); return jsonify({'sucesso': True})
+            d = request.get_json(silent=True) or {}; nome = str(d.get('nome', p['nome'])).strip()[:180] or p['nome']; desc = str(d.get('descricao', p['descricao'] or '')); resultado = d.get('resultado', p['resultado']) or {}; potencia = float(d.get('total_potencia', resultado.get('total_potencia', p['total_potencia'] or 0)) or 0)
+            cur.execute("UPDATE projetos SET nome=%s,descricao=%s,resultado=%s,total_potencia=%s,atualizado_em=NOW() WHERE id=%s RETURNING id,nome,descricao,total_potencia,TO_CHAR(atualizado_em,'DD/MM/YYYY HH24:MI') AS updated_at", (nome, desc, psycopg2.extras.Json(resultado), potencia, pid)); p = cur.fetchone(); conn.commit()
+    log_use('projeto_salvo', '/api/projects'); return jsonify({'project': dict(p)})
 
 @app.route('/api/admin/stats')
 @admin_required
 def admin_stats():
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute('SELECT COUNT(*) AS n FROM usuarios WHERE ativo=TRUE'); users=cur.fetchone()['n']
-            cur.execute('SELECT COUNT(*) AS n FROM projetos'); projects=cur.fetchone()['n']
-            cur.execute("SELECT COUNT(*) AS n FROM uso_eventos WHERE funcao NOT IN ('login','dashboard')"); analyses=cur.fetchone()['n']
-            cur.execute("SELECT funcao,COUNT(*) AS n FROM uso_eventos WHERE funcao NOT IN ('login','dashboard') GROUP BY funcao ORDER BY n DESC LIMIT 1"); top=cur.fetchone()
-            cur.execute("SELECT u.usuario,COUNT(DISTINCT p.id) AS projetos,COUNT(DISTINCT e.id) FILTER (WHERE e.funcao NOT IN ('login','dashboard')) AS analises,TO_CHAR(u.ultimo_acesso,'DD/MM/YYYY HH24:MI') AS ultimo_acesso FROM usuarios u LEFT JOIN projetos p ON p.usuario_id=u.id LEFT JOIN uso_eventos e ON e.usuario_id=u.id GROUP BY u.id ORDER BY u.ultimo_acesso DESC NULLS LAST"); lista=cur.fetchall()
-    return jsonify({'usuarios':users,'projetos':projects,'analises':analyses,'top_function':top['funcao'] if top else None,'usuarios_lista':[dict(x) for x in lista]})
+            cur.execute('SELECT COUNT(*) AS n FROM usuarios WHERE ativo=TRUE'); users = cur.fetchone()['n']
+            cur.execute('SELECT COUNT(*) AS n FROM projetos'); projects = cur.fetchone()['n']
+            cur.execute("SELECT COUNT(*) AS n FROM uso_eventos WHERE funcao NOT IN ('login','dashboard')"); analyses = cur.fetchone()['n']
+            cur.execute("SELECT funcao,COUNT(*) AS n FROM uso_eventos WHERE funcao NOT IN ('login','dashboard') GROUP BY funcao ORDER BY n DESC LIMIT 1"); top = cur.fetchone()
+            cur.execute("SELECT u.usuario,COUNT(DISTINCT p.id) AS projetos,COUNT(DISTINCT e.id) FILTER (WHERE e.funcao NOT IN ('login','dashboard')) AS analises,TO_CHAR(u.ultimo_acesso,'DD/MM/YYYY HH24:MI') AS ultimo_acesso FROM usuarios u LEFT JOIN projetos p ON p.usuario_id=u.id LEFT JOIN uso_eventos e ON e.usuario_id=u.id GROUP BY u.id ORDER BY u.ultimo_acesso DESC NULLS LAST"); lista = cur.fetchall()
+    return jsonify({'usuarios': users, 'projetos': projects, 'analises': analyses, 'top_function': top['funcao'] if top else None, 'usuarios_lista': [dict(x) for x in lista]})
 
 
-# Pasta para salvar os arquivos enviados e gerados
 UPLOAD_FOLDER = 'uploads'
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 # =====================================================================
-# CONSTANTES DE CONFIGURAÇÃO (Migradas do SOLaje-PV.py)
+# CONSTANTES DE CONFIGURAÇÃO
 # =====================================================================
 TARIFA_ENERGIA_KWH = 0.74  # R$ por kWh
 CO2_EMISSION_FACTOR = 0.38  # kg CO2 por kWh
@@ -325,7 +326,13 @@ def gerar_pdf_relatorio(caminho_pdf: str, total_pot: float, energia_total: float
         c.drawImage(ImageReader(caminho_grafico_mensal), 2*cm, text_y - 8*cm, width=16*cm, height=8*cm)
     text_y -= 9*cm
 
+    # CORREÇÃO DA PAGINAÇÃO DO PDF: Se o gráfico ultrapassar a margem inferior, cria nova página
     if caminho_grafico_comparado and os.path.exists(caminho_grafico_comparado):
+        if (text_y - 8*cm) < 2*cm:
+            c.showPage()
+            c.setFont("Helvetica-Bold", 14)
+            c.drawString(2*cm, altura - 2*cm, "Comparativo Mensal - Geração x Consumo")
+            text_y = altura - 3*cm
         c.drawImage(ImageReader(caminho_grafico_comparado), 2*cm, text_y - 8*cm, width=16*cm, height=8*cm)
         text_y -= 9*cm
 
@@ -505,7 +512,7 @@ def gerar_mapa_interativo_html(telhados: gpd.GeoDataFrame, modulos: gpd.GeoDataF
                     "type": "raster",
                     "tiles": ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{{z}}/{{y}}/{{x}}"],
                     "tileSize": 256,
-                    "attribution": "&copy; Esri &mdash; Source: Esri..."
+                    "attribution": "© Esri — Source: Esri..."
                 }}
             }},
             "layers": [{{
@@ -591,7 +598,7 @@ def gerar_mapa_interativo_html(telhados: gpd.GeoDataFrame, modulos: gpd.GeoDataF
 
         map.on('click', 'telhados-3d', (e) => {{
             const p = e.features[0].properties;
-const propHtml = `
+            const propHtml = `
                 <div class="popup-custom">
                     <h4>Análise do Telhado</h4>
                     <p><strong>Potência Instalada:</strong> ${{ (p.pot_kWp || 0).toFixed(2) }} kWp</p>
@@ -632,7 +639,7 @@ const propHtml = `
     return caminho_html
 
 # =====================================================================
-# FUNÇÕES DO OTIMIZADOR ESPACIAL (VETORIAL 2D EXTRUDADO)
+# FUNÇÕES DO OTIMIZADOR ESPACIAL 2D
 # =====================================================================
 
 def angle_from_longest_edge(polygon):
@@ -673,11 +680,6 @@ def gerar_modulos_offset(polygon, angle, mod_l, mod_w, espacamento, offset_steps
     return [rotate(m, angle, origin=polygon.centroid, use_radians=False) for m in melhor]
 
 def _abrir_vetor_upload(caminho):
-    """Abre GPKG ou Shapefile ZIP enviado pelo navegador.
-    No GPKG, procura automaticamente a primeira camada vetorial com
-    geometrias de área, evitando selecionar por engano uma camada auxiliar.
-    Para ZIP, extrai e procura o primeiro Shapefile disponível.
-    """
     ext = Path(caminho).suffix.lower()
     if ext == '.zip':
         tmpdir = tempfile.mkdtemp(prefix='solaje_vec_')
@@ -687,7 +689,6 @@ def _abrir_vetor_upload(caminho):
             shp_files = list(Path(tmpdir).rglob('*.shp'))
             if not shp_files:
                 raise ValueError('O arquivo ZIP não contém um Shapefile (.shp) válido.')
-            # Preferir uma camada poligonal quando houver mais de um SHP.
             for shp in shp_files:
                 try:
                     candidate = gpd.read_file(str(shp))
@@ -706,7 +707,6 @@ def _abrir_vetor_upload(caminho):
         except Exception as e:
             raise ValueError(f'Não foi possível listar as camadas do GeoPackage: {e}')
 
-        # 1) Preferir camadas declaradamente poligonais.
         for _, row in layers.iterrows():
             geom_type = str(row.get('geometry_type', '') or '').lower()
             if 'polygon' in geom_type:
@@ -714,7 +714,6 @@ def _abrir_vetor_upload(caminho):
                 if not candidate.empty:
                     return candidate, None
 
-        # 2) Fallback: procurar a primeira camada com geometrias de área.
         for _, row in layers.iterrows():
             try:
                 candidate = gpd.read_file(caminho, layer=row['name'])
@@ -723,7 +722,6 @@ def _abrir_vetor_upload(caminho):
             except Exception:
                 continue
 
-        # 3) Último recurso: primeira camada vetorial.
         if len(layers) > 0:
             return gpd.read_file(caminho, layer=layers.iloc[0]['name']), None
         raise ValueError('O GeoPackage não possui camadas vetoriais.')
@@ -749,7 +747,8 @@ def _validar_vetor(gdf):
 
 def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, potencia, raster_irradiancia_path=None):
     telhados, _tmpdir = _abrir_vetor_upload(geopackage_path)
-    telhados = _validar_vetor(telhados)
+    # CORREÇÃO: Reset de índice para evitar dessincronia nos arrays
+    telhados = _validar_vetor(telhados).reset_index(drop=True)
 
     todos_modulos = []
     resultados = []
@@ -786,8 +785,6 @@ def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, poten
         with rasterio.open(raster_irradiancia_path) as src:
             if src.crs is None:
                 raise ValueError('O raster TIF não possui CRS georreferenciado.')
-            # Zonal statistics exige que vetor e raster estejam no mesmo CRS.
-            # O cálculo dos módulos continua no CRS métrico original do vetor.
             telhados_raster = telhados.to_crs(src.crs)
             stats = zonal_stats(telhados_raster.geometry, raster_irradiancia_path, stats="median", nodata=src.nodata)
         telhados["irr_kwh_m2"] = [float(s["median"]) if s["median"] is not None else 0.0 for s in stats]
@@ -812,21 +809,14 @@ def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, poten
     return saida_path, telhados, modulos_gdf, total_modulos, total_potencia
 
 # =====================================================================
-# NOVO MOTOR DE OTIMIZAÇÃO EM MALHA MESH 3D (NÍVEL DOUTORADO - ESTILO PVSOL)
+# MOTOR DE OTIMIZAÇÃO MESH 3D
 # =====================================================================
 
 def calcular_paineis_no_mesh_3d(area_m2, inclina_graus, mod_l, mod_w, espacamento):
-    """
-    Calcula matematicamente o encaixe máximo de painéis considerando a inclinação 
-    e a projeção real da área útil desenhada na malha tridimensional do Metashape.
-    """
     if area_m2 <= 0:
         return 0
-    # Correção da área de projeção em plano inclinado (fator cosseno)
     area_real_inclinada = area_m2 / math.cos(math.radians(inclina_graus)) if inclina_graus < 90 else area_m2
     area_modulo_com_espaco = (mod_l + espacamento) * (mod_w + espacamento)
-    
-    # Eficiência de empacotamento espacial ótimo em superfícies arbitrárias (Fator de Borda Empírico = 0.82)
     fator_forma_borda = 0.82
     quantidade = (area_real_inclinada / area_modulo_com_espaco) * fator_forma_borda
     return max(0, int(quantidade))
@@ -856,7 +846,6 @@ def index():
 @login_required
 def upload_mesh_3d():
     log_use('upload_mesh_3d','/upload_mesh_3d')
-    """Recebe e gerencia o upload de arquivos de malhas 3D (OBJ ou GLTF/GLB) do Metashape"""
     if 'mesh_file' not in request.files:
         return jsonify({"erro": "Nenhum arquivo de malha enviado"}), 400
     
@@ -881,10 +870,7 @@ def upload_mesh_3d():
 @login_required
 def processar_mesh_3d():
     log_use('analise_3d','/processar_mesh_3d')
-    """Executa os cálculos do modo 3D. Aceita JSON e FormData para compatibilidade com o frontend."""
     try:
-        # O frontend envia FormData porque o mesmo formulário pode carregar TIF/arquivos.
-        # Também aceitamos JSON para manter compatibilidade com chamadas antigas.
         dados = request.form.to_dict() if request.form else (request.get_json(silent=True) or {})
         if not dados:
             return jsonify({"erro": "Dados inválidos ou formulário vazio."}), 400
@@ -899,16 +885,11 @@ def processar_mesh_3d():
         preco_kit_base = float(dados.get('preco_kit', 0))
         kwp_kit_base = float(dados.get('kwp_kit', 1))
 
-        # Otimização espacial na superfície inclinada da malha
         total_modulos_calculado = calcular_paineis_no_mesh_3d(area_desenhada, inclinação, mod_l, mod_w, espacamento)
-        # Quando o usuário já renderizou as placas sobre a geometria 3D, usamos a
-        # quantidade efetivamente exibida para manter o resultado coerente com o desenho.
         paineis_renderizados = int(float(dados.get('paineis_renderizados', 0) or 0))
         total_modulos = paineis_renderizados if paineis_renderizados > 0 else total_modulos_calculado
         total_potencia = round(total_modulos * potencia, 2)
 
-        # Fatores de performance ajustados conforme orientação tridimensional (Azimute e Inclinação)
-        # Perda por azimute simplificada (Desvio do Norte verdadeiro no hemisfério sul)
         fator_orientacao = math.cos(math.radians(max(0, azimute - 180))) if azimute > 0 else 1.0
         pr_ajustado = PR_BASE * (0.95 + (0.05 * fator_orientacao))
         
@@ -926,7 +907,6 @@ def processar_mesh_3d():
         anos_estimados_payback = max(int(payback) + 5, 10) if payback != float('inf') else 10
         qtd_inv = math.ceil(total_modulos / MODULOS_POR_INVERSOR) if total_modulos > 0 else 0
 
-        # Geração dos gráficos
         run_id = str(uuid.uuid4())[:8]
         mensal_gerada = {mes: energia_total_gerada * FRACAO_MENSAL_ENERGIA[mes] for mes in FRACAO_MENSAL_ENERGIA}
         consumo_fixo_mensal_exemplo = {mes: 300 for mes in FRACAO_MENSAL_ENERGIA}
@@ -935,7 +915,6 @@ def processar_mesh_3d():
         caminho_grafico_payback = salvar_grafico_payback(investimento_estimado, receita_ano, anos_estimados_payback, UPLOAD_FOLDER, run_id)
         caminho_grafico_comparado = salvar_grafico_mensal_comparado(mensal_gerada, consumo_fixo_mensal_exemplo, UPLOAD_FOLDER, run_id)
 
-        # Geração de Relatório PDF
         nome_pdf = f"relatorio_mesh_3d_{run_id}.pdf"
         caminho_pdf = os.path.join(UPLOAD_FOLDER, nome_pdf)
         gerar_pdf_relatorio(
@@ -966,7 +945,6 @@ def processar_mesh_3d():
 @app.route('/processar_draw_livre', methods=['POST'])
 @login_required
 def processar_draw_livre():
-    """Processa o polígono desenhado no mapa sem depender de arquivo vetorial externo."""
     log_use('analise_draw','/processar_draw_livre')
     try:
         area_desenhada = float(request.form.get('area', 0) or 0)
@@ -1078,22 +1056,19 @@ def processar():
         file_raster.save(raster_path)
 
     try:
-        app.logger.info('[SOLaje] Iniciando processamento SIG: gpkg=%s raster=%s', os.path.basename(gpkg_path), os.path.basename(raster_path) if raster_path else 'nenhum')
         recuo_valor = float(request.form.get('recuo', 0) or 0)
-        app.logger.info('[SOLaje] Calculando módulos e integração espacial...')
         resultado_path, telhados, modulos_gdf, total_modulos, total_potencia = executar_otimizacao(
             geopackage_path=gpkg_path,
-            mod_l=float(request.form['mod_l']),
-            mod_w=float(request.form['mod_w']),
-            espacamento=float(request.form['espacamento']),
+            mod_l=float(request.form.get('mod_l', 1.94)),
+            mod_w=float(request.form.get('mod_w', 0.99)),
+            espacamento=float(request.form.get('espacamento', 0.50)),
             recuo=recuo_valor,
-            potencia=float(request.form['potencia']),
+            potencia=float(request.form.get('potencia', 0.585)),
             raster_irradiancia_path=raster_path
         )
         
-        app.logger.info('[SOLaje] Otimização concluída: %s módulos / %.2f kWp', total_modulos, total_potencia)
-        preco_kit_base = float(request.form.get('preco_kit', 0))
-        kwp_kit_base = float(request.form.get('kwp_kit', 1))
+        preco_kit_base = float(request.form.get('preco_kit', 0) or 0)
+        kwp_kit_base = float(request.form.get('kwp_kit', 1) or 1)
         
         if raster_path and "irr_kwh_m2" in telhados.columns:
             irradiancia_telhados = telhados["irr_kwh_m2"]
@@ -1143,6 +1118,28 @@ def processar():
         caminho_mapa = os.path.join(UPLOAD_FOLDER, nome_mapa)
         gerar_mapa_interativo_html(telhados, modulos_gdf, caminho_mapa)
 
+        # CORREÇÃO CRÍTICA DA AUDITORIA: Converte GeoDataFrames para GeoJSON WGS84 para exibição na página
+        telhados_4326 = telhados.to_crs(epsg=4326).copy()
+        if "irr_kwh_m2" not in telhados_4326.columns:
+            telhados_4326["irr_kwh_m2"] = IRRADIANCIA_PADRAO_KWH_M2_ANO
+        if "_median" in telhados_4326.columns:
+            telhados_4326["sombreamento_percent"] = telhados_4326["_median"].fillna(255.0).apply(calcular_sombreamento_compensado)
+        else:
+            telhados_4326["sombreamento_percent"] = 0.0
+            
+        telhados_4326["energia_estim_kwh"] = (
+            telhados_4326["pot_kWp"] * telhados_4326["irr_kwh_m2"] * PR_BASE * (1 - telhados_4326["sombreamento_percent"] / 100)
+        ).fillna(0)
+        telhados_4326["co2_ev_kg"] = telhados_4326["energia_estim_kwh"] * CO2_EMISSION_FACTOR
+        if "altura" not in telhados_4326.columns:
+            telhados_4326["altura"] = 3.0
+        telhados_4326["altura"] = telhados_4326["altura"].fillna(3.0)
+
+        modulos_4326 = modulos_gdf.to_crs(epsg=4326).copy() if not modulos_gdf.empty else None
+        if modulos_4326 is not None and not modulos_4326.empty:
+            alt_map = telhados_4326["altura"].to_dict()
+            modulos_4326["altura"] = modulos_4326["id_telhado"].map(alt_map).fillna(3.0) if "id_telhado" in modulos_4326.columns else 3.0
+
         return jsonify({
             "sucesso": True, 
             "arquivo": os.path.basename(resultado_path),
@@ -1156,7 +1153,9 @@ def processar():
             "receita_ano": round(receita_ano, 2),
             "payback": round(payback, 1) if payback != float('inf') else "N/A",
             "relatorio_pdf": nome_pdf,
-            "mapa_html": nome_mapa
+            "mapa_html": nome_mapa,
+            "geojson_predios": json.loads(telhados_4326.to_json()),
+            "geojson_placas": json.loads(modulos_4326.to_json()) if modulos_4326 is not None and not modulos_4326.empty else None
         })
     except Exception as e:
         return jsonify({"erro": f"Falha no processamento SIG: {str(e)}"}), 500
