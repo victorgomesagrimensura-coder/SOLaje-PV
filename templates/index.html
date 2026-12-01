@@ -357,6 +357,18 @@
             z-index: 1;
         }
 
+        #canvas3d-container {
+            height: 400px;
+            width: 100%;
+            border-radius: var(--border-radius-md);
+            margin-top: 15px;
+            border: 2px solid #E5E7EB;
+            position: relative;
+            background-color: #111827; 
+            overflow: hidden;
+            touch-action: none;
+        }
+
         .mesh-toolbar-bottom {
             display: flex;
             flex-wrap: wrap;
@@ -371,8 +383,8 @@
             background: #fff;
             color: #374151;
             border-radius: 8px;
-            padding: 8px 13px;
-            font-size: 0.78rem;
+            padding: 7px 12px;
+            font-size: 0.76rem;
             font-weight: 700;
             box-shadow: 0 1px 3px rgba(0,0,0,.08);
             cursor: pointer;
@@ -383,18 +395,6 @@
         .mesh-tool-btn.neutral { border-color: #9CA3AF; color: #374151; }
         .sun-controls-bottom { margin-bottom: 8px; max-width: 430px; }
         .sun-controls-bottom .sun-control-panel { position: static; width: 100%; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
-
-        #canvas3d-container {
-            height: 400px;
-            width: 100%;
-            border-radius: var(--border-radius-md);
-            margin-top: 15px;
-            border: 2px solid #E5E7EB;
-            position: relative;
-            background-color: #111827; 
-            overflow: hidden;
-            touch-action: none;
-        }
 
         .btn-primary-custom {
             background-color: var(--primary-color);
@@ -808,8 +808,9 @@ body.portal-lock .original-app { display:none !important; }
                                     </div>
                                 </div>
 
-                                <div id="canvas3d-container">
-                                    <div id="mesh-toolbar" class="mesh-toolbar-bottom" style="display: none;">
+                                <div id="canvas3d-container"></div>
+
+                                <div id="mesh-toolbar" class="mesh-toolbar-bottom" style="display: none;">
                                     <button type="button" class="mesh-tool-btn danger" onclick="limparDesenhoMesh3D()">↺ Limpar pontos</button>
                                     <button type="button" class="mesh-tool-btn success" onclick="calcularAreaEAvancar()">▦ Renderizar placas</button>
                                     <button type="button" class="mesh-tool-btn neutral" onclick="toggleSunControls()">☀ Sombra <span id="sunTimeDisplayBtn">12:00</span></button>
@@ -826,7 +827,6 @@ body.portal-lock .original-app { display:none !important; }
                                             <span id="shadingPercentage" style="font-size: 0.85rem; font-weight: bold; color: #DC2626;">0%</span>
                                         </div>
                                     </div>
-                                </div>
                                 </div>
                                 
                                 <div class="text-end mt-4">
