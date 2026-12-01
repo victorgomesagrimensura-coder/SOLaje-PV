@@ -1353,7 +1353,7 @@ body.portal-lock .original-app { display:none !important; }
             scene.background = new THREE.Color(0x111827);
 
             camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 5000);
-            camera.position.set(0, 15, 25);
+            camera.position.set(10, 10, 10);
 
             renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
             renderer.setSize(container.clientWidth, container.clientHeight);
@@ -1392,6 +1392,15 @@ body.portal-lock .original-app { display:none !important; }
             container.addEventListener('pointerup', onCanvas3DClick);
 
             animateThreeJS();
+            window.addEventListener('resize', () => {
+                if (!renderer || !camera) return;
+                const c = document.getElementById('canvas3d-container');
+                const w = c.clientWidth || 800;
+                const h = c.clientHeight || 400;
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+                renderer.setSize(w, h);
+            });
         }
 
         // Função de Path Tracking do Sol
@@ -1523,9 +1532,23 @@ body.portal-lock .original-app { display:none !important; }
                 scene.add(meshObject);
                 
                 const maxDim = Math.max(sizeScaled.x, sizeScaled.y, sizeScaled.z);
-                camera.position.set(maxDim * 1.2, maxDim * 1.5, maxDim * 1.2);
-                controls.target.set(0, sizeScaled.y / 2, 0);
+                // Enquadramento robusto para OBJ/GLB com unidades e escalas diferentes.
+                const safeDim = Math.max(maxDim, 0.5);
+                const distance = safeDim * 1.8;
+                camera.near = Math.max(safeDim / 1000, 0.01);
+                camera.far = Math.max(safeDim * 100, 100);
+                camera.position.set(distance, distance * 0.85, distance);
+                controls.target.set(0, Math.max(sizeScaled.y * 0.35, 0), 0);
+                controls.minDistance = Math.max(safeDim * 0.05, 0.1);
+                controls.maxDistance = Math.max(safeDim * 50, 100);
                 controls.update();
+                const container = document.getElementById('canvas3d-container');
+                const w = container.clientWidth || 800;
+                const h = container.clientHeight || 400;
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+                renderer.setSize(w, h);
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
 
                 document.getElementById('meshLoading').style.display = "none";
                 document.getElementById('mesh-toolbar').style.display = "block";
@@ -2040,7 +2063,12 @@ body.portal-lock .original-app { display:none !important; }
                     response = await fetch('/processar', { method: 'POST', body: formDataFinal });
                 }
 
-                data = await response.json();
+                const rawResponse = await response.text();
+                try {
+                    data = JSON.parse(rawResponse);
+                } catch (parseError) {
+                    throw new Error(`O servidor respondeu com erro HTTP ${response.status}. Consulte o log do Render.`);
+                }
 
                 if (response.ok && data.sucesso) {
                     Swal.fire({
@@ -2110,8 +2138,8 @@ body.portal-lock .original-app { display:none !important; }
                 console.error("Erro na comunicação com o backend:", error);
                 Swal.fire({
                     icon: 'error',
-                    title: 'Erro de Servidor',
-                    text: 'O motor de otimização precisa do backend ligado para processar. Verifique a conexão com o servidor.',
+                    title: 'Erro no processamento',
+                    text: error.message || 'Ocorreu um erro durante o processamento. Consulte o log do Render.',
                     confirmButtonColor: '#DC2626'
                 });
             } finally {
