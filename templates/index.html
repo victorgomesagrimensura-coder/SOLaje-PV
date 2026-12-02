@@ -2160,13 +2160,14 @@ async function apiJSON(url, options={}) {
 function showAuthError(msg){ const e=document.getElementById('authError'); e.textContent=msg; e.style.display='block'; }
 function mostrarCadastro(){ const b=document.getElementById('registerBox'); b.style.display=b.style.display==='none'?'block':'none'; }
 async function loginPortal(){
-  try{
+  const btn=document.querySelector('.auth-card .auth-btn');
+  try{ if(btn){btn.disabled=true;btn.textContent='Entrando...';} 
     const d=await apiJSON('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario:document.getElementById('loginUsuario').value.trim(),senha:document.getElementById('loginSenha').value})});
     currentUser=d.usuario; document.body.classList.remove('portal-lock'); document.getElementById('authScreen').style.display='none'; document.getElementById('portalDashboard').style.display='block';
     document.getElementById('welcomeUser').textContent=`Olá, ${currentUser.nome} • ${currentUser.acesso}`;
     document.getElementById('adminToggle').style.display=currentUser.acesso==='Administrador'?'inline-flex':'none';
     await carregarDashboard();
-  }catch(e){showAuthError(e.message)}
+  }catch(e){showAuthError(e.message)} finally { if(btn){btn.disabled=false;btn.textContent='Entrar na plataforma';} }
 }
 async function registrarPortal(){
   try{ const d=await apiJSON('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:document.getElementById('regNome').value.trim(),usuario:document.getElementById('regUsuario').value.trim(),senha:document.getElementById('regSenha').value})}); alert(d.mensagem||'Conta criada. Faça login.'); document.getElementById('registerBox').style.display='none'; }
@@ -2182,7 +2183,7 @@ function renderProjetos(items){
   if(!items.length){g.innerHTML+=`<div class="empty-projects" style="grid-column:1/-1">Nenhum projeto salvo ainda. Use <b>＋ Novo projeto</b> para iniciar seu primeiro estudo.</div>`;return;}
   items.forEach(p=>{ const el=document.createElement('div'); el.className='project-card'; el.onclick=()=>abrirProjeto(p.id); el.innerHTML=`<div class="icon">☀</div><h4>${escapeHtml(p.nome)}</h4><p>${escapeHtml(p.descricao||'Projeto fotovoltaico')}</p><div class="project-meta"><span>${escapeHtml(p.updated_at||'')}</span><b>${Number(p.total_potencia||0).toLocaleString('pt-BR',{maximumFractionDigits:2})} kWp</b></div>`; g.appendChild(el); });
 }
-        function escapeHtml(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
+function escapeHtml(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&','<':'<','>':'>',"'":''','"':'"'}[c]));}
 async function novoProjeto(){
   try{ const nome=prompt('Nome do novo projeto:',`Projeto ${new Date().toLocaleDateString('pt-BR')}`); if(!nome)return; const d=await apiJSON('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome,descricao:'Novo estudo fotovoltaico'})}); abrirWorkspace(d.project.id); }
   catch(e){alert(e.message)}
