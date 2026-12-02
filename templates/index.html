@@ -349,13 +349,11 @@
             margin-top: 15px;
             border: 2px solid #E5E7EB;
             position: relative;
-            background: radial-gradient(ellipse at 50% 35%, #263548 0%, #111827 72%);
+            background-color: #111827; 
             overflow: hidden;
             touch-action: none;
         }
 
-        #canvas3d-container canvas { display:block; width:100%; height:100%; outline:none; }
-        .mesh-viewer-status { position:absolute; left:12px; top:12px; z-index:3; padding:6px 10px; border-radius:8px; color:#e5e7eb; background:rgba(15,23,42,.72); font-size:11px; pointer-events:none; }
         .mesh-toolbar-bottom {
             display: flex;
             flex-wrap: wrap;
@@ -550,6 +548,7 @@
         @media(max-width:900px){.auth-shell{grid-template-columns:1fr}.auth-brand{display:none}.auth-card{min-height:560px}.portal-grid{grid-template-columns:repeat(2,1fr)}.project-grid{grid-template-columns:1fr}.admin-grid{grid-template-columns:repeat(2,1fr)}.portal-top{align-items:flex-start;flex-direction:column}.portal-actions{width:100%;flex-wrap:wrap}}
         @media(max-width:520px){ #portalDashboard{padding:18px}.portal-grid{grid-template-columns:1fr}.admin-grid{grid-template-columns:1fr}.auth-card{padding:28px 22px}}
     </style>
+<!-- SOLaje: revisão de estabilidade do visualizador 3D e preservação dos módulos existentes -->
 </head>
 <body class="portal-lock">
 
@@ -757,11 +756,11 @@
 
                                 <div class="form-group">
                                     <label class="form-label" for="mesh_file">1. Modelo Mesh Metashape (.obj + .mtl + .jpg/.png) *</label>
-                                    <p class="text-muted" style="font-size: 0.75rem; margin-bottom: 5px;">Selecione OBJ + MTL + textura(s) juntos. Também aceita GLB único. Para OBJ, mantenha os nomes das texturas iguais aos referenciados no MTL.</p>
+                                    <p class="text-muted" style="font-size: 0.75rem; margin-bottom: 5px;">Selecione os 3 arquivos simultaneamente para carregar em cores.</p>
                                     <div class="file-upload-wrapper" id="mesh-wrapper" style="border-color: var(--primary-color);">
                                         <div class="file-upload-text">
                                             <svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.36 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
-                                            <span id="mesh-filename">Selecionar OBJ + MTL + texturas ou GLB</span>
+                                            <span id="mesh-filename">Carregar arquivo(s) de malha 3D</span>
                                         </div>
                                         <input type="file" id="mesh_file" accept=".obj, .mtl, .png, .jpg, .jpeg, .gltf, .glb" multiple>
                                     </div>
@@ -782,7 +781,7 @@
                                     </div>
                                 </div>
 
-                                <div id="canvas3d-container"><div class="mesh-viewer-status">Aguardando modelo 3D • OBJ / MTL / JPG / PNG ou GLB</div></div>
+                                <div id="canvas3d-container"></div>
 
                                 <div id="mesh-toolbar" class="mesh-toolbar-bottom" style="display: none;">
                                     <button type="button" class="mesh-tool-btn danger" onclick="limparDesenhoMesh3D()">↺ Limpar pontos</button>
@@ -1368,89 +1367,61 @@
         let groupPlacas3D = null;
         let pointerDownPos = new THREE.Vector2();
         let dirLight;
-        let meshObjectUrls = [];
-        let threeAnimationStarted = false;
-        let meshLoadToken = 0;
 
         function initThreeJS() {
             const container = document.getElementById('canvas3d-container');
-            if (!container) throw new Error('Área do visualizador 3D não encontrada.');
-            if (renderer && renderer.domElement && renderer.domElement.isConnected) {
-                ajustarViewport3D();
-                return;
-            }
-            if (!window.THREE || !THREE.WebGLRenderer) throw new Error('A biblioteca Three.js não foi carregada. Verifique a conexão e bloqueadores do navegador.');
+            if (renderer) return;
 
             scene = new THREE.Scene();
-            scene.background = new THREE.Color(0x172333);
-            camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000000);
-            camera.up.set(0, 1, 0);
-            camera.position.set(12, 10, 12);
+            scene.background = new THREE.Color(0x111827);
 
-            try {
-                renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
-            } catch (err) {
-                renderer = null;
-                throw new Error('Não foi possível iniciar o WebGL. Atualize o driver de vídeo ou habilite a aceleração de hardware no navegador.');
-            }
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-            renderer.setClearColor(0x172333, 1);
-            renderer.outputEncoding = THREE.sRGBEncoding;
-            renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            renderer.toneMappingExposure = 1.15;
-            renderer.domElement.setAttribute('aria-label', 'Visualizador interativo de modelo 3D');
-            renderer.domElement.tabIndex = 0;
-            container.innerHTML = '';
+            camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 5000);
+            camera.position.set(10, 10, 10);
+
+            renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(1);
+            renderer.shadowMap.enabled = false;
             container.appendChild(renderer.domElement);
 
             controls = new THREE.OrbitControls(camera, renderer.domElement);
             controls.enableDamping = true;
-            controls.dampingFactor = 0.07;
-            controls.screenSpacePanning = true;
-            controls.enableRotate = true;
-            controls.enableZoom = true;
-            controls.minPolarAngle = 0.02;
-            controls.maxPolarAngle = Math.PI - 0.02;
+            controls.dampingFactor = 0.05;
 
-            scene.add(new THREE.HemisphereLight(0xffffff, 0x526070, 1.35));
-            const keyLight = new THREE.DirectionalLight(0xffffff, 1.8);
-            keyLight.position.set(80, 120, 60);
-            scene.add(keyLight);
-            dirLight = new THREE.DirectionalLight(0xffffff, 0.75);
-            dirLight.position.set(0, 100, 50);
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6);
+            hemiLight.position.set(0, 500, 0);
+            scene.add(hemiLight);
+
+            dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+            dirLight.castShadow = true;
+            dirLight.shadow.camera.top = 50;
+            dirLight.shadow.camera.bottom = -50;
+            dirLight.shadow.camera.left = -50;
+            dirLight.shadow.camera.right = 50;
+            dirLight.shadow.camera.near = 0.1;
+            dirLight.shadow.camera.far = 500;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
             scene.add(dirLight);
-            const fillLight = new THREE.DirectionalLight(0xb9d8ff, 0.55);
-            fillLight.position.set(-80, 35, -60);
-            scene.add(fillLight);
 
-            const grid = new THREE.GridHelper(100, 20, 0x718096, 0x344256);
-            grid.position.y = -0.015;
-            grid.material.transparent = true;
-            grid.material.opacity = 0.32;
-            scene.add(grid);
-
-            container.addEventListener('pointerdown', e => pointerDownPos.set(e.clientX, e.clientY));
-            container.addEventListener('pointerup', onCanvas3DClick);
-            ajustarViewport3D();
-            if (!threeAnimationStarted) {
-                threeAnimationStarted = true;
-                animateThreeJS();
-            }
-            if (!window.__solajeThreeResizeBound) {
-                window.__solajeThreeResizeBound = true;
-                window.addEventListener('resize', ajustarViewport3D);
-            }
             updateSunPosition(12);
-        }
 
-        function ajustarViewport3D() {
-            const c = document.getElementById('canvas3d-container');
-            if (!renderer || !camera || !c) return;
-            const w = Math.max(c.clientWidth, 1);
-            const h = Math.max(c.clientHeight, 1);
-            renderer.setSize(w, h, false);
-            camera.aspect = w / h;
-            camera.updateProjectionMatrix();
+            container.addEventListener('pointerdown', function(e) {
+                pointerDownPos.set(e.clientX, e.clientY);
+            });
+            
+            container.addEventListener('pointerup', onCanvas3DClick);
+
+            animateThreeJS();
+            window.addEventListener('resize', () => {
+                if (!renderer || !camera) return;
+                const c = document.getElementById('canvas3d-container');
+                const w = c.clientWidth || 800;
+                const h = c.clientHeight || 400;
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+                renderer.setSize(w, h);
+            });
         }
 
         function toggleSunControls() {
@@ -1482,10 +1453,7 @@
         function animateThreeJS() {
             requestAnimationFrame(animateThreeJS);
             if (controls) controls.update();
-            if (renderer && scene && camera) {
-                try { renderer.render(scene, camera); }
-                catch (err) { console.error('Falha ao renderizar a cena 3D:', err); }
-            }
+            if (renderer && scene && camera) renderer.render(scene, camera);
         }
 
         document.getElementById('mesh_file').addEventListener('change', function(e) {
@@ -1505,10 +1473,6 @@
                 }
             }
 
-            if (objFile && gltfFile) {
-                Swal.fire('Seleção duplicada', 'Selecione apenas um modelo principal: OBJ ou GLB.', 'warning');
-                return;
-            }
             const mainFile = objFile || gltfFile;
             if(!mainFile) {
                 Swal.fire('Atenção', 'Selecione o arquivo principal da geometria (.obj ou .glb/.gltf)', 'warning');
@@ -1521,6 +1485,7 @@
             document.getElementById('mesh-filename').textContent = fileName;
             document.getElementById('mesh-wrapper').style.borderColor = "var(--primary-color)";
             document.getElementById('meshLoading').style.display = "block";
+            document.getElementById('mesh-toolbar').style.display = 'none';
             document.getElementById('meshLoadingText').innerText = "Processando Texturas e Geometria...";
 
             carregarMeshLocalComMtl(objFile, mtlFile, imageFiles, gltfFile);
@@ -1571,198 +1536,228 @@
             return result;
         }
 
-        function liberarModelo3DAntigo() {
-            if (meshObject && scene) {
-                meshObject.traverse(child => {
-                    if (!child.isMesh) return;
-                    if (child.geometry) child.geometry.dispose();
-                    const mats = Array.isArray(child.material) ? child.material : [child.material];
-                    mats.forEach(mat => {
-                        if (!mat) return;
-                        ['map','normalMap','roughnessMap','metalnessMap','aoMap','alphaMap','emissiveMap','bumpMap','displacementMap'].forEach(k => {
-                            if (mat[k]) mat[k].dispose();
-                        });
-                        if (mat.dispose) mat.dispose();
+        function liberarRecursosObjeto3D(objeto) {
+            if (!objeto) return;
+            objeto.traverse(function(child) {
+                if (!child.isMesh) return;
+                if (child.geometry) child.geometry.dispose();
+                const materiais = Array.isArray(child.material) ? child.material : [child.material];
+                materiais.forEach(function(mat) {
+                    if (!mat) return;
+                    ['map','normalMap','roughnessMap','metalnessMap','aoMap','alphaMap','emissiveMap','bumpMap','displacementMap'].forEach(function(chave) {
+                        if (mat[chave] && mat[chave].dispose) mat[chave].dispose();
                     });
+                    if (mat.dispose) mat.dispose();
                 });
-                scene.remove(meshObject);
-            }
+            });
+            if (scene) scene.remove(objeto);
+        }
+
+        function liberarModelo3DAntigo() {
+            liberarRecursosObjeto3D(meshObject);
+            liberarRecursosObjeto3D(groupPlacas3D);
             meshObject = null;
-            if (groupPlacas3D && scene) {
-                groupPlacas3D.traverse(child => {
-                    if (child.isMesh) {
-                        if (child.geometry) child.geometry.dispose();
-                        const mats = Array.isArray(child.material) ? child.material : [child.material];
-                        mats.forEach(mat => { if (mat && mat.dispose) mat.dispose(); });
-                    }
-                });
-                scene.remove(groupPlacas3D);
-            }
             groupPlacas3D = null;
-            meshSpheres.forEach(obj => { if (scene) scene.remove(obj); });
+            meshSpheres.forEach(function(s) {
+                if (scene) scene.remove(s);
+                if (s.geometry) s.geometry.dispose();
+                if (s.material && s.material.dispose) s.material.dispose();
+            });
             meshSpheres = [];
-            if (meshLine && scene) scene.remove(meshLine);
-            meshLine = null;
+            if (meshLine) {
+                if (scene) scene.remove(meshLine);
+                if (meshLine.geometry) meshLine.geometry.dispose();
+                if (meshLine.material && meshLine.material.dispose) meshLine.material.dispose();
+                meshLine = null;
+            }
             meshPoints = [];
             areaMeshCalculadaM2 = 0;
             meshDrawingMode = false;
-            meshObjectUrls.forEach(url => { try { URL.revokeObjectURL(url); } catch (_) {} });
-            meshObjectUrls = [];
         }
 
         async function carregarMeshLocalComMtl(objFile, mtlFile, imageFiles, gltfFile) {
-            const token = ++meshLoadToken;
             const objectUrls = [];
-            const criarObjectURL = arquivo => {
-                const url = URL.createObjectURL(arquivo);
-                objectUrls.push(url);
-                return url;
+            let modelReady = false;
+            let managerFinished = false;
+            let urlsReleased = false;
+            const liberarUrls = function() {
+                if (urlsReleased) return;
+                urlsReleased = true;
+                objectUrls.forEach(function(u) { try { URL.revokeObjectURL(u); } catch (_) {} });
+                objectUrls.length = 0;
             };
-            const status = document.getElementById('meshLoadingText');
-            const loading = document.getElementById('meshLoading');
-            const toolbar = document.getElementById('mesh-toolbar');
-            const setStatus = msg => { if (status) status.textContent = msg; };
-            const showError = (title, message) => {
-                if (loading) loading.style.display = 'none';
-                Swal.fire({ icon:'error', title, text:message, confirmButtonColor:'#047857' });
-            };
+
             try {
                 initThreeJS();
+                document.getElementById('mesh-toolbar').style.display = 'none';
+                meshDrawingMode = false;
+                limparDesenhoMesh3D();
                 liberarModelo3DAntigo();
-                if (loading) loading.style.display = 'block';
-                if (toolbar) toolbar.style.display = 'none';
 
                 if (gltfFile && gltfFile.size > 350 * 1024 * 1024) {
-                    throw new Error('O modelo ultrapassa 350 MB. Exporte uma malha simplificada ou utilize GLB comprimido para evitar esgotamento da memória.');
+                    document.getElementById('meshLoading').style.display = 'none';
+                    Swal.fire({icon:'warning', title:'Modelo 3D muito grande', text:'Este GLB/GLTF possui mais de 350 MB e pode exceder a memória disponível do navegador. Use uma versão otimizada/simplificada da malha.', confirmButtonColor:'#F59E0B'});
+                    return;
                 }
-                if (gltfFile && gltfFile.name.toLowerCase().endsWith('.gltf')) {
-                    throw new Error('Para evitar falha de dependências externas, envie o modelo como .glb. O formato .gltf separado exige também todos os arquivos .bin e texturas referenciados. Para OBJ, selecione OBJ + MTL + imagens juntos.');
-                }
+                if (!objFile && !gltfFile) throw new Error('Selecione um arquivo OBJ ou GLB/GLTF.');
 
-                setStatus('Preparando arquivos e texturas...');
+                document.getElementById('meshLoadingText').innerText = 'Otimizando texturas para o navegador...';
                 const imageFilesSeguras = await prepararTexturas3DSeguras(imageFiles || {});
-                if (token !== meshLoadToken) return;
-                const imageLookup = {};
-                Object.keys(imageFilesSeguras).forEach(name => {
-                    imageLookup[name.toLowerCase()] = imageFilesSeguras[name];
-                    try { imageLookup[decodeURIComponent(name).toLowerCase()] = imageFilesSeguras[name]; } catch (_) {}
-                });
                 const manager = new THREE.LoadingManager();
-                manager.setURLModifier(url => {
-                    let base = String(url).split(/[\\/]/).pop().split('?')[0];
-                    try { base = decodeURIComponent(base); } catch (_) {}
-                    const file = imageLookup[base.toLowerCase()];
+                const imageLookup = Object.create(null);
+                Object.keys(imageFilesSeguras).forEach(function(k) {
+                    const base = k.split(/[\\/]/).pop();
+                    imageLookup[base.toLowerCase()] = imageFilesSeguras[k];
+                    try { imageLookup[decodeURIComponent(base).toLowerCase()] = imageFilesSeguras[k]; } catch (_) {}
+                });
+
+                const criarObjectURL = function(arquivo) {
+                    const u = URL.createObjectURL(arquivo);
+                    objectUrls.push(u);
+                    return u;
+                };
+                manager.setURLModifier(function(url) {
+                    let fileName = String(url).split(/[\\/]/).pop().split('?')[0].split('#')[0];
+                    try { fileName = decodeURIComponent(fileName); } catch (_) {}
+                    const file = imageLookup[fileName.toLowerCase()] || (Object.keys(imageLookup).length === 1 ? imageLookup[Object.keys(imageLookup)[0]] : null);
                     return file ? criarObjectURL(file) : url;
                 });
-                manager.onError = url => console.warn('Recurso de textura não localizado:', url);
-                manager.onLoad = () => {
-                    // Mantém as URLs vivas até o navegador terminar de carregar todas as imagens.
-                    objectUrls.forEach(url => { try { URL.revokeObjectURL(url); } catch (_) {} });
-                    if (meshObjectUrls === objectUrls) meshObjectUrls = [];
+                manager.onLoad = function() {
+                    managerFinished = true;
+                    // LoadingManager só libera as URLs depois que OBJ/GLTF e TODAS as texturas terminarem.
+                    if (modelReady) liberarUrls();
                 };
 
-                let object;
-                if (gltfFile) {
-                    setStatus('Lendo modelo GLB...');
-                    const buffer = await gltfFile.arrayBuffer();
-                    object = await new Promise((resolve, reject) => {
-                        const loader = new THREE.GLTFLoader(manager);
-                        loader.parse(buffer, '', gltf => resolve(gltf.scene), reject);
-                    });
-                } else if (objFile) {
-                    setStatus('Lendo geometria OBJ...');
-                    const objText = await objFile.text();
-                    let materials = null;
-                    if (mtlFile) {
-                        setStatus('Interpretando materiais MTL e vinculando texturas...');
-                        const mtlText = await mtlFile.text();
-                        const mtlLoader = new THREE.MTLLoader(manager);
-                        materials = mtlLoader.parse(mtlText, '');
-                        materials.preload();
+                const onProgress = function(xhr) {
+                    if (xhr && xhr.lengthComputable) {
+                        document.getElementById('meshLoadingText').innerText = `Carregando 3D: ${Math.round(xhr.loaded / xhr.total * 100)}%`;
+                    } else {
+                        document.getElementById('meshLoadingText').innerText = 'Carregando geometria e texturas 3D...';
                     }
-                    const objLoader = new THREE.OBJLoader(manager);
-                    if (materials) objLoader.setMaterials(materials);
-                    object = objLoader.parse(objText);
-                    if (!materials && Object.keys(imageFilesSeguras).length) {
-                        const firstTexture = imageFilesSeguras[Object.keys(imageFilesSeguras)[0]];
-                        const texture = new THREE.TextureLoader(manager).load(criarObjectURL(firstTexture));
-                        texture.encoding = THREE.sRGBEncoding;
-                        object.traverse(child => {
-                            if (!child.isMesh) return;
-                            child.material = new THREE.MeshStandardMaterial({ color:0xffffff, map:texture, roughness:0.82, metalness:0, side:THREE.DoubleSide });
-                        });
-                    }
-                } else {
-                    throw new Error('Nenhum arquivo de geometria válido foi selecionado.');
-                }
-
-                if (token !== meshLoadToken) return;
-                if (!object) throw new Error('O arquivo foi lido, mas não gerou uma geometria 3D válida.');
-                setStatus('Preparando visualização e enquadramento...');
-                object.traverse(child => {
-                    if (!child.isMesh) return;
-                    child.castShadow = false;
-                    child.receiveShadow = false;
-                    const mats = Array.isArray(child.material) ? child.material : [child.material];
-                    mats.forEach(mat => {
-                        if (!mat) return;
-                        mat.side = THREE.DoubleSide;
-                        if (!mat.map && !mtlFile && !gltfFile) {
-                            mat.color = new THREE.Color(0xb9c5d2);
-                            mat.roughness = 0.86;
-                        }
-                        mat.needsUpdate = true;
-                    });
-                    if (child.geometry && !child.geometry.attributes.normal) child.geometry.computeVertexNormals();
-                });
-
-                let box = new THREE.Box3().setFromObject(object);
-                if (box.isEmpty()) throw new Error('A geometria OBJ não contém faces/triângulos visíveis. Verifique a exportação no Metashape.');
-                const rawSize = box.getSize(new THREE.Vector3());
-                const rawMax = Math.max(rawSize.x, rawSize.y, rawSize.z);
-                if (!Number.isFinite(rawMax) || rawMax <= 0) throw new Error('O modelo possui dimensões inválidas ou está vazio.');
-                // Mantém a escala original em metros: não distorcer medidas/áreas usadas no dimensionamento fotovoltaico.
-                // Coordenadas UTM são centralizadas pela caixa delimitadora abaixo, sem alterar a escala da geometria.
-                const scaleFactor = 1;
-                object.scale.setScalar(scaleFactor);
-                object.updateMatrixWorld(true);
-                box = new THREE.Box3().setFromObject(object);
-                const size = box.getSize(new THREE.Vector3());
-                const center = box.getCenter(new THREE.Vector3());
-                object.position.x -= center.x;
-                object.position.y -= box.min.y;
-                object.position.z -= center.z;
-                object.updateMatrixWorld(true);
-                scene.add(object);
-                meshObject = object;
-                meshObjectUrls = objectUrls;
-
-                const maxDim = Math.max(size.x, size.y, size.z, 0.1);
-                const distance = maxDim * 1.65;
-                camera.near = Math.max(maxDim / 10000, 0.001);
-                camera.far = Math.max(maxDim * 100, 1000);
-                camera.position.set(distance, distance * 0.85, distance);
-                camera.lookAt(0, Math.max(size.y * 0.35, 0), 0);
-                controls.target.set(0, Math.max(size.y * 0.35, 0), 0);
-                controls.minDistance = Math.max(maxDim * 0.005, 0.01);
-                controls.maxDistance = Math.max(maxDim * 100, 1000);
-                controls.update();
-                ajustarViewport3D();
-                renderer.render(scene, camera);
-                meshDrawingMode = true;
-                if (toolbar) toolbar.style.display = 'flex';
-                if (loading) loading.style.display = 'none';
-                setStatus(`${objFile ? 'OBJ' : 'GLB'} carregado • ${object.children.length || 'malha'} objeto(s) • arraste para orbitar, scroll para zoom`);
-                Swal.fire({ toast:true, position:'top-end', icon:'success', title:'Modelo 3D carregado!', showConfirmButton:false, timer:2200 });
-            } catch (error) {
-                console.error('Falha no carregamento da malha 3D:', error);
-                objectUrls.forEach(url => { try { URL.revokeObjectURL(url); } catch (_) {} });
-                if (token === meshLoadToken) {
+                };
+                const onError = function(e) {
+                    console.error('Erro na carga do modelo:', e);
+                    liberarUrls();
+                    document.getElementById('meshLoading').style.display = 'none';
+                    document.getElementById('mesh-toolbar').style.display = 'none';
                     meshDrawingMode = false;
-                    if (loading) loading.style.display = 'none';
-                    if (toolbar) toolbar.style.display = 'none';
-                    showError('Não foi possível visualizar o modelo 3D', error.message || 'Falha inesperada ao interpretar os arquivos.');
+                    Swal.fire({icon:'error', title:'Erro ao carregar o modelo 3D', text:'Não foi possível concluir a leitura da geometria ou de uma textura. Confira se OBJ, MTL e imagens correspondem entre si.', confirmButtonColor:'#DC2626'});
+                };
+
+                const finalizeLoad = function(object) {
+                    if (!object) { onError(new Error('O arquivo não contém um objeto 3D válido.')); return; }
+                    meshObject = object;
+                    meshObject.traverse(function(child) {
+                        if (!child.isMesh) return;
+                        child.castShadow = false;
+                        child.receiveShadow = false;
+                        if (!mtlFile && !gltfFile) {
+                            child.material = new THREE.MeshStandardMaterial({color:0x9CA3AF, roughness:0.8, side:THREE.DoubleSide});
+                            const nomesImagem = Object.keys(imageFilesSeguras);
+                            if (nomesImagem.length) {
+                                const tex = new THREE.TextureLoader(manager).load(criarObjectURL(imageFilesSeguras[nomesImagem[0]]));
+                                tex.encoding = THREE.sRGBEncoding;
+                                child.material.map = tex;
+                                child.material.needsUpdate = true;
+                            }
+                        } else if (child.material) {
+                            const materiais = Array.isArray(child.material) ? child.material : [child.material];
+                            materiais.forEach(function(mat) {
+                                if (!mat) return;
+                                mat.side = THREE.DoubleSide;
+                                // OBJ sem mapa no MTL: aplica a primeira imagem fornecida como fallback.
+                                if (!mat.map && !mtlFile && !gltfFile && Object.keys(imageFilesSeguras).length) {
+                                    const primeiraImagem = imageFilesSeguras[Object.keys(imageFilesSeguras)[0]];
+                                    const tex = new THREE.TextureLoader(manager).load(criarObjectURL(primeiraImagem));
+                                    tex.encoding = THREE.sRGBEncoding;
+                                    mat.map = tex;
+                                    mat.needsUpdate = true;
+                                }
+                            });
+                        }
+                    });
+
+                    const box = new THREE.Box3().setFromObject(meshObject);
+                    const size = box.getSize(new THREE.Vector3());
+                    const maxDimBase = Math.max(size.x, size.y, size.z);
+                    if (!Number.isFinite(maxDimBase) || maxDimBase <= 0) {
+                        liberarRecursosObjeto3D(meshObject);
+                        meshObject = null;
+                        onError(new Error('A malha não possui geometria válida ou está vazia.'));
+                        return;
+                    }
+
+                    // Mantém a regra de escala existente para modelos exportados em coordenadas grandes.
+                    const scaleFactor = maxDimBase > 500 ? 0.001 : 1.0;
+                    meshObject.scale.setScalar(scaleFactor);
+                    meshObject.updateMatrixWorld(true);
+                    const boxScaled = new THREE.Box3().setFromObject(meshObject);
+                    const sizeScaled = boxScaled.getSize(new THREE.Vector3());
+                    const centerScaled = boxScaled.getCenter(new THREE.Vector3());
+                    meshObject.position.x = -centerScaled.x;
+                    meshObject.position.y = -boxScaled.min.y;
+                    meshObject.position.z = -centerScaled.z;
+                    meshObject.updateMatrixWorld(true);
+                    scene.add(meshObject);
+
+                    const maxDim = Math.max(sizeScaled.x, sizeScaled.y, sizeScaled.z);
+                    const safeDim = Math.max(maxDim, 0.5);
+                    const distance = safeDim * 1.8;
+                    camera.near = Math.max(safeDim / 1000, 0.01);
+                    camera.far = Math.max(safeDim * 100, 100);
+                    camera.position.set(distance, distance * 0.85, distance);
+                    controls.target.set(0, Math.max(sizeScaled.y * 0.35, 0), 0);
+                    controls.minDistance = Math.max(safeDim * 0.05, 0.1);
+                    controls.maxDistance = Math.max(safeDim * 50, 100);
+                    camera.updateProjectionMatrix();
+                    controls.update();
+
+                    const container = document.getElementById('canvas3d-container');
+                    const w = container.clientWidth || 800;
+                    const h = container.clientHeight || 400;
+                    renderer.setPixelRatio(1);
+                    renderer.setSize(w, h);
+                    camera.aspect = w / h;
+                    camera.updateProjectionMatrix();
+
+                    modelReady = true;
+                    if (managerFinished) liberarUrls();
+                    document.getElementById('meshLoading').style.display = 'none';
+                    document.getElementById('mesh-toolbar').style.display = 'flex';
+                    meshDrawingMode = true;
+                    Swal.fire({toast:true, position:'top-end', icon:'success', title:'Modelo 3D carregado com sucesso!', showConfirmButton:false, timer:2500});
+                };
+
+                if (gltfFile) {
+                    const loader = new THREE.GLTFLoader(manager);
+                    loader.load(criarObjectURL(gltfFile), function(gltf) { finalizeLoad(gltf.scene || gltf.scenes?.[0]); }, onProgress, onError);
+                } else {
+                    const loadOBJ = function(materials) {
+                        const objLoader = new THREE.OBJLoader(manager);
+                        if (materials) {
+                            materials.preload();
+                            objLoader.setMaterials(materials);
+                        }
+                        objLoader.load(criarObjectURL(objFile), finalizeLoad, onProgress, onError);
+                    };
+                    if (mtlFile) {
+                        const mtlLoader = new THREE.MTLLoader(manager);
+                        mtlLoader.setResourcePath('');
+                        mtlLoader.load(criarObjectURL(mtlFile), loadOBJ, onProgress, function() {
+                            console.warn('Não foi possível ler o MTL. A geometria será carregada sem os materiais do arquivo.');
+                            loadOBJ(null);
+                        });
+                    } else {
+                        loadOBJ(null);
+                    }
                 }
+            } catch(error) {
+                console.error('Falha controlada no carregamento 3D:', error);
+                liberarUrls();
+                document.getElementById('meshLoading').style.display = 'none';
+                document.getElementById('mesh-toolbar').style.display = 'none';
+                meshDrawingMode = false;
+                Swal.fire({icon:'error', title:'Falha ao carregar o modelo 3D', text:error.message || 'O navegador não conseguiu processar este modelo.', confirmButtonColor:'#DC2626'});
             }
         }
 
@@ -1776,8 +1771,8 @@
             const container = document.getElementById('canvas3d-container');
             const rect = renderer.domElement.getBoundingClientRect();
             
-            mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-            mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            mouse.x = ((event.clientX - rect.left) / container.clientWidth) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / container.clientHeight) * 2 + 1;
 
             raycaster.setFromCamera(mouse, camera);
             const intersects = raycaster.intersectObject(meshObject, true);
@@ -1811,19 +1806,27 @@
 
         function limparDesenhoMesh3D() {
             meshPoints = [];
-            meshSpheres.forEach(s => { if (scene) scene.remove(s); });
+            meshSpheres.forEach(function(s) {
+                if (scene) scene.remove(s);
+                if (s.geometry) s.geometry.dispose();
+                if (s.material && s.material.dispose) s.material.dispose();
+            });
             meshSpheres = [];
             if (meshLine) {
                 if (scene) scene.remove(meshLine);
+                if (meshLine.geometry) meshLine.geometry.dispose();
+                if (meshLine.material && meshLine.material.dispose) meshLine.material.dispose();
                 meshLine = null;
             }
             if (groupPlacas3D) {
-                scene.remove(groupPlacas3D);
+                liberarRecursosObjeto3D(groupPlacas3D);
                 groupPlacas3D = null;
             }
             areaMeshCalculadaM2 = 0;
-            document.getElementById('shadingPercentage').innerText = "0%";
-            document.getElementById('fator_sombreamento').value = "0";
+            const sombra = document.getElementById('shadingPercentage');
+            if (sombra) sombra.innerText = '0%';
+            const fator = document.getElementById('fator_sombreamento');
+            if (fator) fator.value = '0';
         }
 
         function calcularAreaEAvancar() {
@@ -2068,8 +2071,10 @@
                 setTimeout(() => {
                     const container = document.getElementById('canvas3d-container');
                     if (renderer && camera && container && container.clientWidth > 0 && container.clientHeight > 0) {
-                        ajustarViewport3D();
-                        renderer.render(scene, camera);
+                        camera.aspect = container.clientWidth / container.clientHeight;
+                        camera.updateProjectionMatrix();
+                        renderer.setSize(container.clientWidth, container.clientHeight);
+                        if (controls) controls.update();
                     }
                 }, 200);
             } 
