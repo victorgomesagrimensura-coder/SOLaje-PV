@@ -2182,7 +2182,7 @@ function renderProjetos(items){
   if(!items.length){g.innerHTML+=`<div class="empty-projects" style="grid-column:1/-1">Nenhum projeto salvo ainda. Use <b>＋ Novo projeto</b> para iniciar seu primeiro estudo.</div>`;return;}
   items.forEach(p=>{ const el=document.createElement('div'); el.className='project-card'; el.onclick=()=>abrirProjeto(p.id); el.innerHTML=`<div class="icon">☀</div><h4>${escapeHtml(p.nome)}</h4><p>${escapeHtml(p.descricao||'Projeto fotovoltaico')}</p><div class="project-meta"><span>${escapeHtml(p.updated_at||'')}</span><b>${Number(p.total_potencia||0).toLocaleString('pt-BR',{maximumFractionDigits:2})} kWp</b></div>`; g.appendChild(el); });
 }
-function escapeHtml(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&','<':'<','>':'>',"'":''','"':'"'}[c]));}
+        function escapeHtml(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
 async function novoProjeto(){
   try{ const nome=prompt('Nome do novo projeto:',`Projeto ${new Date().toLocaleDateString('pt-BR')}`); if(!nome)return; const d=await apiJSON('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome,descricao:'Novo estudo fotovoltaico'})}); abrirWorkspace(d.project.id); }
   catch(e){alert(e.message)}
