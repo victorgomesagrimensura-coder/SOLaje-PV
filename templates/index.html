@@ -1377,10 +1377,10 @@
             camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.1, 5000);
             camera.position.set(10, 10, 10);
 
-            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
             renderer.setSize(container.clientWidth, container.clientHeight);
-            renderer.shadowMap.enabled = true;
-            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.setPixelRatio(1);
+            renderer.shadowMap.enabled = false;
             container.appendChild(renderer.domElement);
 
             controls = new THREE.OrbitControls(camera, renderer.domElement);
@@ -1489,145 +1489,187 @@
             carregarMeshLocalComMtl(objFile, mtlFile, imageFiles, gltfFile);
         });
 
-        function carregarMeshLocalComMtl(objFile, mtlFile, imageFiles, gltfFile) {
-            initThreeJS();
-            limparDesenhoMesh3D();
+        async function prepararTexturas3DSeguras(imageFiles) {
+            const result = {};
+            const MAX_TEXEL = 4096;
+            const MAX_BYTES = 8 * 1024 * 1024;
 
-            const manager = new THREE.LoadingManager();
-            // Resolve texturas do MTL de forma robusta: /, \, URL encoding e diferenças de maiúsculas/minúsculas.
-            const imageLookup = {};
-            Object.keys(imageFiles).forEach(k => {
-                imageLookup[k.toLowerCase()] = imageFiles[k];
-                imageLookup[decodeURIComponent(k).toLowerCase()] = imageFiles[k];
-            });
-            manager.setURLModifier((url) => {
-                let fileName = url.split(/[/\\]/).pop().split('?')[0];
-                try { fileName = decodeURIComponent(fileName); } catch (_) {}
-                const file = imageLookup[fileName.toLowerCase()];
-                if (file) return URL.createObjectURL(file);
-                return url;
-            });
-
-            const onProgress = function (xhr) {
-                if (xhr.lengthComputable) {
-                    const percentComplete = xhr.loaded / xhr.total * 100;
-                    document.getElementById('meshLoadingText').innerText = `Carregando 3D: ${Math.round(percentComplete)}%`;
+            for (const nome of Object.keys(imageFiles)) {
+                const original = imageFiles[nome];
+                try {
+                    if (original.size <= MAX_BYTES) {
+                        result[nome] = original;
+                        continue;
+                    }
+                    if (typeof createImageBitmap !== 'function') {
+                        result[nome] = original;
+                        continue;
+                    }
+                    const bitmap = await createImageBitmap(original);
+                    const maior = Math.max(bitmap.width, bitmap.height);
+                    if (maior <= MAX_TEXEL) {
+                        result[nome] = original;
+                        bitmap.close();
+                        continue;
+                    }
+                    const escala = MAX_TEXEL / maior;
+                    const w = Math.max(1, Math.round(bitmap.width * escala));
+                    const h = Math.max(1, Math.round(bitmap.height * escala));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w; canvas.height = h;
+                    const ctx = canvas.getContext('2d', { alpha: true });
+                    ctx.drawImage(bitmap, 0, 0, w, h);
+                    bitmap.close();
+                    const blob = await new Promise(resolve => {
+                        const tipo = original.type === 'image/png' ? 'image/png' : 'image/jpeg';
+                        canvas.toBlob(resolve, tipo, tipo === 'image/jpeg' ? 0.88 : undefined);
+                    });
+                    result[nome] = blob || original;
+                    canvas.width = 1; canvas.height = 1;
+                } catch (e) {
+                    console.warn('Não foi possível otimizar a textura:', nome, e);
+                    result[nome] = original;
                 }
-            };
+            }
+            return result;
+        }
 
-            const onError = function (e) {
-                console.error("Erro na carga do modelo:", e);
-                document.getElementById('meshLoading').style.display = "none";
-                Swal.fire('Erro 3D', 'Falha ao processar a malha colorida. Verifique seus arquivos.', 'error');
-            };
+        function liberarModelo3DAntigo() {
+            if (!meshObject) return;
+            meshObject.traverse(function(child) {
+                if (!child.isMesh) return;
+                if (child.geometry) child.geometry.dispose();
+                const materiais = Array.isArray(child.material) ? child.material : [child.material];
+                materiais.forEach(mat => {
+                    if (!mat) return;
+                    if (mat.map) mat.map.dispose();
+                    if (mat.normalMap) mat.normalMap.dispose();
+                    if (mat.roughnessMap) mat.roughnessMap.dispose();
+                    if (mat.metalnessMap) mat.metalnessMap.dispose();
+                    if (mat.aoMap) mat.aoMap.dispose();
+                    if (mat.dispose) mat.dispose();
+                });
+            });
+            if (scene) scene.remove(meshObject);
+            meshObject = null;
+            if (groupPlacas3D) {
+                groupPlacas3D.traverse(function(child) {
+                    if (!child.isMesh) return;
+                    if (child.geometry) child.geometry.dispose();
+                    const materiais = Array.isArray(child.material) ? child.material : [child.material];
+                    materiais.forEach(mat => { if (mat && mat.dispose) mat.dispose(); });
+                });
+                scene.remove(groupPlacas3D);
+                groupPlacas3D = null;
+            }
+            meshPoints = []; meshSpheres = []; meshLine = null; areaMeshCalculadaM2 = 0;
+        }
 
-            const finalizeLoad = function(object) {
-                meshObject = object;
-                
-                meshObject.traverse(function(child) {
-                    if (child.isMesh) {
-                        child.castShadow = true;
-                        child.receiveShadow = true;
+        async function carregarMeshLocalComMtl(objFile, mtlFile, imageFiles, gltfFile) {
+            const objectUrls = [];
+            try {
+                initThreeJS();
+                limparDesenhoMesh3D();
+                liberarModelo3DAntigo();
+
+                if (gltfFile && gltfFile.size > 350 * 1024 * 1024) {
+                    document.getElementById('meshLoading').style.display = 'none';
+                    Swal.fire({icon:'warning', title:'Modelo 3D muito grande', text:'Este GLB/GLTF possui mais de 350 MB e pode exceder a memória disponível do navegador. Use uma versão otimizada/simplificada da malha.', confirmButtonColor:'#F59E0B'});
+                    return;
+                }
+
+                document.getElementById('meshLoadingText').innerText = 'Otimizando texturas para o navegador...';
+                const imageFilesSeguras = await prepararTexturas3DSeguras(imageFiles);
+                const manager = new THREE.LoadingManager();
+                const imageLookup = {};
+                Object.keys(imageFilesSeguras).forEach(k => {
+                    imageLookup[k.toLowerCase()] = imageFilesSeguras[k];
+                    try { imageLookup[decodeURIComponent(k).toLowerCase()] = imageFilesSeguras[k]; } catch (_) {}
+                });
+                const criarObjectURL = arquivo => { const u=URL.createObjectURL(arquivo); objectUrls.push(u); return u; };
+                manager.setURLModifier((url) => {
+                    let fileName = url.split(/[/\\]/).pop().split('?')[0];
+                    try { fileName = decodeURIComponent(fileName); } catch (_) {}
+                    const file = imageLookup[fileName.toLowerCase()];
+                    return file ? criarObjectURL(file) : url;
+                });
+
+                const onProgress = xhr => {
+                    if (xhr.lengthComputable) document.getElementById('meshLoadingText').innerText = `Carregando 3D: ${Math.round(xhr.loaded / xhr.total * 100)}%`;
+                };
+                const onError = e => {
+                    console.error('Erro na carga do modelo:', e);
+                    objectUrls.forEach(u => URL.revokeObjectURL(u));
+                    document.getElementById('meshLoading').style.display = 'none';
+                    Swal.fire({icon:'error', title:'Erro 3D', text:'Falha ao carregar a malha. Se o arquivo for muito grande, use uma versão otimizada.', confirmButtonColor:'#DC2626'});
+                };
+
+                const finalizeLoad = object => {
+                    meshObject = object;
+                    meshObject.traverse(child => {
+                        if (!child.isMesh) return;
+                        child.castShadow = false; child.receiveShadow = false;
                         if (!mtlFile && !gltfFile) {
-                            child.material = new THREE.MeshStandardMaterial({
-                                color: 0x9CA3AF, roughness: 0.8, side: THREE.DoubleSide
-                            });
+                            child.material = new THREE.MeshStandardMaterial({color:0x9CA3AF, roughness:0.8, side:THREE.DoubleSide});
                         } else if (child.material) {
                             const materiais = Array.isArray(child.material) ? child.material : [child.material];
-                            materiais.forEach((mat) => {
+                            materiais.forEach(mat => {
+                                if (!mat) return;
                                 mat.side = THREE.DoubleSide;
-                                // Alguns MTLs do Metashape chegam com o nome da imagem, mas o caminho não resolve no navegador.
-                                if (!mat.map && Object.keys(imageFiles).length) {
+                                if (!mat.map && Object.keys(imageFilesSeguras).length) {
                                     const nomeMat = String(mat.name || '').toLowerCase();
-                                    let arquivo = Object.keys(imageFiles).find(n => nomeMat.includes(n.toLowerCase().split('.')[0]));
-                                    if (!arquivo) arquivo = Object.keys(imageFiles)[0];
-                                    const tex = new THREE.TextureLoader(manager).load(URL.createObjectURL(imageFiles[arquivo]));
-                                    tex.encoding = THREE.sRGBEncoding;
-                                    tex.needsUpdate = true;
-                                    mat.map = tex;
-                                    mat.needsUpdate = true;
+                                    let arquivo = Object.keys(imageFilesSeguras).find(n => nomeMat.includes(n.toLowerCase().split('.')[0]));
+                                    if (!arquivo) arquivo = Object.keys(imageFilesSeguras)[0];
+                                    const tex = new THREE.TextureLoader().load(criarObjectURL(imageFilesSeguras[arquivo]));
+                                    tex.encoding = THREE.sRGBEncoding; tex.needsUpdate = true;
+                                    mat.map = tex; mat.needsUpdate = true;
                                 }
                             });
                         }
-                    }
-                });
+                    });
 
-                const box = new THREE.Box3().setFromObject(meshObject);
-                const size = box.getSize(new THREE.Vector3());
-                const center = box.getCenter(new THREE.Vector3());
-                
-                const maxDimBase = Math.max(size.x, size.y, size.z);
-                let scaleFactor = 1.0;
-                if(maxDimBase > 500) scaleFactor = 0.001; 
+                    const box = new THREE.Box3().setFromObject(meshObject);
+                    const size = box.getSize(new THREE.Vector3());
+                    const maxDimBase = Math.max(size.x,size.y,size.z);
+                    const scaleFactor = maxDimBase > 500 ? 0.001 : 1.0;
+                    meshObject.scale.set(scaleFactor,scaleFactor,scaleFactor); meshObject.updateMatrixWorld(true);
+                    const boxScaled = new THREE.Box3().setFromObject(meshObject);
+                    const sizeScaled = boxScaled.getSize(new THREE.Vector3());
+                    const centerScaled = boxScaled.getCenter(new THREE.Vector3());
+                    meshObject.position.x=-centerScaled.x; meshObject.position.y=-boxScaled.min.y; meshObject.position.z=-centerScaled.z; meshObject.updateMatrixWorld(true);
+                    scene.add(meshObject);
 
-                meshObject.scale.set(scaleFactor, scaleFactor, scaleFactor);
-                meshObject.updateMatrixWorld(true);
-
-                const boxScaled = new THREE.Box3().setFromObject(meshObject);
-                const sizeScaled = boxScaled.getSize(new THREE.Vector3());
-                const centerScaled = boxScaled.getCenter(new THREE.Vector3());
-
-                meshObject.position.x = -centerScaled.x;
-                meshObject.position.y = -boxScaled.min.y; 
-                meshObject.position.z = -centerScaled.z;
-                meshObject.updateMatrixWorld(true);
-
-                scene.add(meshObject);
-                
-                const maxDim = Math.max(sizeScaled.x, sizeScaled.y, sizeScaled.z);
-                const safeDim = Math.max(maxDim, 0.5);
-                const distance = safeDim * 1.8;
-                camera.near = Math.max(safeDim / 1000, 0.01);
-                camera.far = Math.max(safeDim * 100, 100);
-                camera.position.set(distance, distance * 0.85, distance);
-                controls.target.set(0, Math.max(sizeScaled.y * 0.35, 0), 0);
-                controls.minDistance = Math.max(safeDim * 0.05, 0.1);
-                controls.maxDistance = Math.max(safeDim * 50, 100);
-                controls.update();
-                
-                const container = document.getElementById('canvas3d-container');
-                const w = container.clientWidth || 800;
-                const h = container.clientHeight || 400;
-                renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-                renderer.setSize(w, h);
-                camera.aspect = w / h;
-                camera.updateProjectionMatrix();
-
-                document.getElementById('meshLoading').style.display = "none";
-                document.getElementById('mesh-toolbar').style.display = "block";
-                meshDrawingMode = true;
-                
-                Swal.fire({
-                    toast: true, position: 'top-end', icon: 'success',
-                    title: 'Modelo 3D Texturizado com Sucesso!', showConfirmButton: false, timer: 3000
-                });
-            };
-
-            if (gltfFile) {
-                const loader = new THREE.GLTFLoader(manager);
-                loader.load(URL.createObjectURL(gltfFile), (gltf) => finalizeLoad(gltf.scene), onProgress, onError);
-            } else if (objFile) {
-                const loadOBJ = (materials) => {
-                    const objLoader = new THREE.OBJLoader(manager);
-                    if (materials) {
-                        materials.preload();
-                        objLoader.setMaterials(materials);
-                    }
-                    objLoader.load(URL.createObjectURL(objFile), finalizeLoad, onProgress, onError);
+                    const maxDim=Math.max(sizeScaled.x,sizeScaled.y,sizeScaled.z), safeDim=Math.max(maxDim,0.5), distance=safeDim*1.8;
+                    camera.near=Math.max(safeDim/1000,0.01); camera.far=Math.max(safeDim*100,100);
+                    camera.position.set(distance,distance*0.85,distance); controls.target.set(0,Math.max(sizeScaled.y*0.35,0),0);
+                    controls.minDistance=Math.max(safeDim*0.05,0.1); controls.maxDistance=Math.max(safeDim*50,100); controls.update();
+                    const container=document.getElementById('canvas3d-container'), w=container.clientWidth||800, h=container.clientHeight||400;
+                    renderer.setPixelRatio(1); renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix();
+                    objectUrls.forEach(u=>URL.revokeObjectURL(u));
+                    document.getElementById('meshLoading').style.display='none'; document.getElementById('mesh-toolbar').style.display='block'; meshDrawingMode=true;
+                    Swal.fire({toast:true,position:'top-end',icon:'success',title:'Modelo 3D carregado com sucesso!',showConfirmButton:false,timer:2500});
                 };
 
-                if (mtlFile) {
-                    const mtlLoader = new THREE.MTLLoader(manager);
-                    mtlLoader.setResourcePath('');
-                    mtlLoader.load(URL.createObjectURL(mtlFile), (materials) => {
-                        loadOBJ(materials);
-                    }, onProgress, () => {
-                        console.warn("Falha no MTL, carregando OBJ sem textura");
-                        loadOBJ(null);
-                    });
-                } else {
-                    loadOBJ(null);
+                if (gltfFile) {
+                    const loader=new THREE.GLTFLoader(manager);
+                    loader.load(criarObjectURL(gltfFile), gltf=>finalizeLoad(gltf.scene), onProgress, onError);
+                } else if (objFile) {
+                    const loadOBJ=materials=>{
+                        const objLoader=new THREE.OBJLoader(manager);
+                        if(materials){materials.preload(); objLoader.setMaterials(materials);}
+                        objLoader.load(criarObjectURL(objFile), finalizeLoad, onProgress, onError);
+                    };
+                    if(mtlFile){
+                        const mtlLoader=new THREE.MTLLoader(manager); mtlLoader.setResourcePath('');
+                        const mtlUrl=criarObjectURL(mtlFile);
+                        mtlLoader.load(mtlUrl, materials=>{URL.revokeObjectURL(mtlUrl); loadOBJ(materials);}, onProgress, ()=>{URL.revokeObjectURL(mtlUrl); console.warn('Falha no MTL, carregando OBJ sem textura'); loadOBJ(null);});
+                    } else loadOBJ(null);
                 }
+            } catch(error) {
+                console.error('Falha controlada no carregamento 3D:',error);
+                objectUrls.forEach(u=>URL.revokeObjectURL(u));
+                document.getElementById('meshLoading').style.display='none';
+                Swal.fire({icon:'error',title:'Falha ao carregar o modelo 3D',text:error.message||'O navegador não conseguiu reservar memória suficiente para este modelo.',confirmButtonColor:'#DC2626'});
             }
         }
 
@@ -1904,38 +1946,16 @@
         }
 
         function mostrarModeloFinal3D() {
+            // Não duplica a fotogrametria: o modelo e os módulos permanecem no visualizador principal.
             const panel = document.getElementById('finalMesh3DPanel');
-            const canvas = document.getElementById('finalMesh3DCanvas');
-            if (!panel || !canvas || !meshObject) return;
+            if (!panel) return;
+            const count = groupPlacas3D ? groupPlacas3D.children.length : 0;
+            const countEl = document.getElementById('finalMesh3DCount');
+            if (countEl) countEl.textContent = `${count} módulos`;
             panel.style.display = 'block';
-            canvas.innerHTML = '';
-            const scene2 = new THREE.Scene();
-            scene2.background = new THREE.Color(0x111827);
-            const camera2 = new THREE.PerspectiveCamera(45, canvas.clientWidth / canvas.clientHeight, 0.01, 10000);
-            const renderer2 = new THREE.WebGLRenderer({antialias:true});
-            renderer2.setPixelRatio(Math.min(window.devicePixelRatio || 1,2));
-            renderer2.setSize(canvas.clientWidth || 800, canvas.clientHeight || 420);
-            canvas.appendChild(renderer2.domElement);
-            const controls2 = new THREE.OrbitControls(camera2, renderer2.domElement);
-            const clone = meshObject.clone(true);
-            clone.traverse(c=>{ if(c.isMesh){ c.material = c.material ? c.material.clone() : new THREE.MeshStandardMaterial({color:0x9ca3af}); } });
-            scene2.add(clone);
-            if (groupPlacas3D) scene2.add(groupPlacas3D.clone(true));
-            scene2.add(new THREE.HemisphereLight(0xffffff,0x444444,1.2));
-            const dl = new THREE.DirectionalLight(0xffffff,1.4); dl.position.set(30,50,30); scene2.add(dl);
-            const box2 = new THREE.Box3().setFromObject(scene2);
-            const size2 = box2.getSize(new THREE.Vector3());
-            const center2 = box2.getCenter(new THREE.Vector3());
-            const max2 = Math.max(size2.x,size2.y,size2.z,1);
-            camera2.position.set(max2*1.6,max2*1.2,max2*1.6);
-            controls2.target.copy(center2); controls2.update();
-            const loop=()=>{ if(!document.body.contains(canvas)) return; requestAnimationFrame(loop); controls2.update(); renderer2.render(scene2,camera2); };
-            loop();
-            const count = document.getElementById('finalMesh3DCount');
-            if(count) count.textContent = (groupPlacas3D ? groupPlacas3D.children.length : 0) + ' módulos';
+            panel.innerHTML = `<div style="padding:18px;border:1px solid #e5e7eb;border-radius:14px;background:#f8fafc;"><strong style="color:#047857;">Modelo 3D mantido no visualizador principal</strong><div style="margin-top:6px;color:#6b7280;font-size:.9rem;">A malha e os módulos continuam disponíveis no visualizador 3D acima. O sistema evita duplicar a fotogrametria para preservar a memória do navegador.</div></div>`;
         }
 
-        // CONTROLADOR DE ABAS
         function switchTab(pane) {
             document.querySelectorAll('.custom-tab').forEach(t => t.classList.remove('active'));
             document.querySelectorAll('.form-pane').forEach(p => p.classList.remove('active'));
