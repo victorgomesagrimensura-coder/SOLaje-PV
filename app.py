@@ -36,6 +36,12 @@ from branca.colormap import LinearColormap
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'CHANGE-ME-IN-RENDER-SECRET-KEY-12345')
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE='Lax',
+    SESSION_COOKIE_SECURE=True,
+    PERMANENT_SESSION_LIFETIME=dt.timedelta(days=7)
+)
 DATABASE_URL = os.environ.get('DATABASE_URL', '')
 DB_READY = False
 
@@ -115,6 +121,13 @@ def ensure_database():
 
 @app.route('/api/auth/register', methods=['POST'])
 def api_register():
+    global DB_READY
+    try:
+        if not DB_READY:
+            db_init(); DB_READY = True
+    except Exception as e:
+        app.logger.exception('Falha ao inicializar banco no cadastro')
+        return jsonify({'erro': 'Não foi possível conectar ao banco de dados. Verifique DATABASE_URL no Render.'}), 503
     data = request.get_json(silent=True) or {}
     nome = str(data.get('nome', '')).strip(); usuario = str(data.get('usuario', '')).strip().lower(); senha = str(data.get('senha', ''))
     if len(nome) < 2 or len(usuario) < 3 or len(senha) < 6:
@@ -133,6 +146,13 @@ def api_register():
 
 @app.route('/api/auth/login', methods=['POST'])
 def api_login():
+    global DB_READY
+    try:
+        if not DB_READY:
+            db_init(); DB_READY = True
+    except Exception as e:
+        app.logger.exception('Falha ao inicializar banco no login')
+        return jsonify({'erro': 'Não foi possível conectar ao banco de dados. Verifique DATABASE_URL no Render.'}), 503
     data = request.get_json(silent=True) or {}; usuario = str(data.get('usuario', '')).strip().lower(); senha = str(data.get('senha', ''))
     try:
         with db_conn() as conn:
@@ -140,7 +160,10 @@ def api_login():
                 cur.execute('SELECT id,nome,usuario,senha_hash,acesso,ativo FROM usuarios WHERE usuario=%s', (usuario,)); u = cur.fetchone()
                 if not u or not u['ativo'] or not check_password_hash(u['senha_hash'], senha): return jsonify({'erro': 'Usuário ou senha inválidos.'}), 401
                 cur.execute('UPDATE usuarios SET ultimo_acesso=NOW() WHERE id=%s', (u['id'],)); conn.commit()
-        session['user_id'] = u['id']; log_use('login', '/api/auth/login')
+        session.clear()
+        session['user_id'] = int(u['id'])
+        session.permanent = True
+        log_use('login', '/api/auth/login')
         return jsonify({'sucesso': True, 'usuario': {'id': u['id'], 'nome': u['nome'], 'usuario': u['usuario'], 'acesso': u['acesso']}})
     except Exception as e: return jsonify({'erro': str(e)}), 500
 
