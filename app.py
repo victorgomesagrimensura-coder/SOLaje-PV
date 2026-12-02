@@ -768,7 +768,7 @@ def _validar_vetor(gdf):
     gdf = gdf[gdf.geometry.geom_type.isin(['Polygon','MultiPolygon'])].copy()
     return gdf
 
-def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, potencia, raster_irradiancia_path=None):
+def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, potencia, raster_irradiancia_path=None, orientacao=None):
     telhados, _tmpdir = _abrir_vetor_upload(geopackage_path)
     # CORREÇÃO: Reset de índice para evitar dessincronia nos arrays
     telhados = _validar_vetor(telhados).reset_index(drop=True)
@@ -782,7 +782,7 @@ def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, poten
             resultados.append({"idx": idx, "num_modulos": 0, "pot_kWp": 0})
             continue
 
-        ang_base = angle_from_longest_edge(pol)
+        ang_base = angle_from_longest_edge(pol) if orientacao is None else float(orientacao)
         combinacoes = [
             (ang_base, mod_l, mod_w), (ang_base + 90, mod_l, mod_w),
             (ang_base, mod_w, mod_l), (ang_base + 90, mod_w, mod_l),
@@ -901,6 +901,7 @@ def processar_mesh_3d():
         area_desenhada = float(dados.get('area', 0))
         inclinação = float(dados.get('inclination', 0))
         azimute = float(dados.get('azimuth', 0))
+        orientacao = float(dados.get('orientacao_placas', 0) or 0)
         mod_l = float(dados.get('mod_l', 1.7))
         mod_w = float(dados.get('mod_w', 1.0))
         espacamento = float(dados.get('espacamento', 0.02))
@@ -960,10 +961,43 @@ def processar_mesh_3d():
             "payback": round(payback, 1) if payback != float('inf') else "N/A",
             "relatorio_pdf": nome_pdf,
             "inclination_deg": round(inclinação, 1),
-            "azimuth_deg": round(azimute, 1)
+            "azimuth_deg": round(azimute, 1),
+            "orientacao_placas": round(orientacao, 1)
         })
     except Exception as e:
         return jsonify({"erro": str(e)}), 500
+
+def gerar_modulos_desenho_livre(geojson_text, mod_l, mod_w, espacamento, orientacao):
+    try:
+        obj = json.loads(geojson_text)
+        gdf = gpd.GeoDataFrame.from_features(obj.get('features', []), crs='EPSG:4326')
+        if gdf.empty:
+            raise ValueError('O desenho não contém feições.')
+        gdf = gdf[gdf.geometry.notna() & ~gdf.geometry.is_empty].copy()
+        if gdf.empty:
+            raise ValueError('O desenho contém apenas geometrias vazias.')
+        crs_m = gdf.estimate_utm_crs()
+        if crs_m is None:
+            raise ValueError('Não foi possível determinar uma projeção métrica para o desenho.')
+        gdf_m = gdf.to_crs(crs_m)
+        todos = []
+        for geom in gdf_m.geometry:
+            if geom.geom_type == 'MultiPolygon':
+                geoms = list(geom.geoms)
+            else:
+                geoms = [geom]
+            for pol in geoms:
+                if pol.is_empty: continue
+                ang = float(orientacao or 0)
+                # A orientação é aplicada diretamente no plano métrico. O recuo já é tratado pelo desenho.
+                mods = gerar_modulos_offset(pol, ang, mod_l, mod_w, espacamento, offset_steps=7)
+                todos.extend(mods)
+        if not todos:
+            return None, 0
+        mods_gdf = gpd.GeoDataFrame({'id_modulo': range(1, len(todos)+1)}, geometry=todos, crs=crs_m)
+        return json.loads(mods_gdf.to_crs(epsg=4326).to_json()), len(todos)
+    except Exception as exc:
+        raise ValueError(f'Não foi possível calcular os módulos no desenho: {exc}')
 
 @app.route('/processar_draw_livre', methods=['POST'])
 @login_required
@@ -983,8 +1017,10 @@ def processar_draw_livre():
         potencia = float(request.form.get('potencia', 0.585))
         preco_kit_base = float(request.form.get('preco_kit', 0) or 0)
         kwp_kit_base = float(request.form.get('kwp_kit', 1) or 1)
+        orientacao = float(request.form.get('orientacao_placas', 0) or 0)
 
-        total_modulos = calcular_paineis_no_mesh_3d(area_desenhada, 0, mod_l, mod_w, espacamento)
+        geojson_placas, total_modulos_geometrico = gerar_modulos_desenho_livre(geojson_text, mod_l, mod_w, espacamento, orientacao)
+        total_modulos = total_modulos_geometrico if total_modulos_geometrico > 0 else calcular_paineis_no_mesh_3d(area_desenhada, 0, mod_l, mod_w, espacamento)
         total_potencia = round(total_modulos * potencia, 2)
         pr_ajustado = PR_BASE
         energia_total_gerada = total_potencia * IRRADIANCIA_PADRAO_KWH_M2_ANO * pr_ajustado
@@ -1024,7 +1060,10 @@ def processar_draw_livre():
             "energia_total": round(energia_total_gerada, 2), "rendimento_especifico": round(rendimento_especifico, 2),
             "pr_value": round(pr_ajustado * 100, 2), "co2_ev": round(co2_ev, 2),
             "receita_ano": round(receita_ano, 2), "payback": round(payback, 1) if payback != float('inf') else "N/A",
-            "relatorio_pdf": nome_pdf
+            "relatorio_pdf": nome_pdf,
+            "orientacao_placas": round(orientacao, 1),
+            "geojson_predios": json.loads(geojson_text),
+            "geojson_placas": geojson_placas
         })
     except Exception as e:
         return jsonify({"erro": f"Falha no processamento do desenho: {str(e)}"}), 500
@@ -1087,7 +1126,8 @@ def processar():
             espacamento=float(request.form.get('espacamento', 0.50)),
             recuo=recuo_valor,
             potencia=float(request.form.get('potencia', 0.585)),
-            raster_irradiancia_path=raster_path
+            raster_irradiancia_path=raster_path,
+            orientacao=(float(request.form.get('orientacao_placas')) if request.form.get('orientacao_placas') not in (None, '') else None)
         )
         
         preco_kit_base = float(request.form.get('preco_kit', 0) or 0)
