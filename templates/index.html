@@ -1392,7 +1392,7 @@
             scene.add(hemiLight);
 
             dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
-            dirLight.castShadow = true;
+            dirLight.castShadow = false;
             dirLight.shadow.camera.top = 50;
             dirLight.shadow.camera.bottom = -50;
             dirLight.shadow.camera.left = -50;
@@ -1490,48 +1490,92 @@
         });
 
         async function prepararTexturas3DSeguras(imageFiles) {
+            // IMPORTANTE: tamanho em MB não representa o custo real de uma textura.
+            // Uma imagem JPEG pequena pode ter dezenas de milhões de pixels e consumir
+            // centenas de MB quando decodificada pelo navegador/GPU.
             const result = {};
-            const MAX_TEXEL = 4096;
-            const MAX_BYTES = 8 * 1024 * 1024;
+            const MAX_TEXEL = 2048;
+            const MAX_PIXELS = 4_000_000;
+            const MAX_TOTAL_SOURCE_BYTES = 80 * 1024 * 1024;
+            let totalBytes = 0;
 
             for (const nome of Object.keys(imageFiles)) {
                 const original = imageFiles[nome];
+                totalBytes += Number(original.size || 0);
+                if (totalBytes > MAX_TOTAL_SOURCE_BYTES) {
+                    throw new Error('As imagens de textura selecionadas ultrapassam 80 MB no total. Reduza as texturas e tente novamente.');
+                }
+
                 try {
-                    if (original.size <= MAX_BYTES) {
-                        result[nome] = original;
-                        continue;
-                    }
                     if (typeof createImageBitmap !== 'function') {
+                        // Sem createImageBitmap não tentamos decodificar uma imagem enorme
+                        // em duplicidade; o navegador fará apenas o carregamento do arquivo.
                         result[nome] = original;
                         continue;
                     }
+
                     const bitmap = await createImageBitmap(original);
+                    const pixels = bitmap.width * bitmap.height;
                     const maior = Math.max(bitmap.width, bitmap.height);
-                    if (maior <= MAX_TEXEL) {
+                    const precisaReduzir = maior > MAX_TEXEL || pixels > MAX_PIXELS;
+
+                    if (!precisaReduzir) {
                         result[nome] = original;
                         bitmap.close();
                         continue;
                     }
-                    const escala = MAX_TEXEL / maior;
-                    const w = Math.max(1, Math.round(bitmap.width * escala));
-                    const h = Math.max(1, Math.round(bitmap.height * escala));
+
+                    const escala = Math.min(
+                        MAX_TEXEL / maior,
+                        Math.sqrt(MAX_PIXELS / pixels)
+                    );
+                    const w = Math.max(1, Math.floor(bitmap.width * escala));
+                    const h = Math.max(1, Math.floor(bitmap.height * escala));
                     const canvas = document.createElement('canvas');
-                    canvas.width = w; canvas.height = h;
-                    const ctx = canvas.getContext('2d', { alpha: true });
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d', { alpha: true, willReadFrequently: false });
+                    if (!ctx) throw new Error('Não foi possível criar o canvas temporário da textura.');
                     ctx.drawImage(bitmap, 0, 0, w, h);
                     bitmap.close();
+
                     const blob = await new Promise(resolve => {
                         const tipo = original.type === 'image/png' ? 'image/png' : 'image/jpeg';
-                        canvas.toBlob(resolve, tipo, tipo === 'image/jpeg' ? 0.88 : undefined);
+                        canvas.toBlob(resolve, tipo, tipo === 'image/jpeg' ? 0.82 : undefined);
                     });
+                    // Libera imediatamente o bitmap/canvas temporário.
+                    canvas.width = 1;
+                    canvas.height = 1;
                     result[nome] = blob || original;
-                    canvas.width = 1; canvas.height = 1;
                 } catch (e) {
                     console.warn('Não foi possível otimizar a textura:', nome, e);
+                    // Não fazemos uma segunda tentativa de decodificação.
                     result[nome] = original;
                 }
             }
             return result;
+        }
+
+        function tamanhoArquivoMB(file) {
+            return Number(file?.size || 0) / (1024 * 1024);
+        }
+
+        function validarTamanhoModelo3D(objFile, gltfFile, imageFiles) {
+            // Limites conservadores para impedir que um arquivo gigantesco derrube a aba.
+            // OBJ é particularmente pesado porque precisa ser convertido de texto para
+            // estruturas JS antes de chegar ao GPU.
+            if (objFile && objFile.size > 220 * 1024 * 1024) {
+                return 'O arquivo OBJ possui ' + tamanhoArquivoMB(objFile).toFixed(1) + ' MB. Para evitar que o navegador fique sem memória, use uma versão OBJ otimizada com até 220 MB.';
+            }
+            if (gltfFile && gltfFile.size > 320 * 1024 * 1024) {
+                return 'O arquivo GLB/GLTF possui ' + tamanhoArquivoMB(gltfFile).toFixed(1) + ' MB. Para evitar falta de memória no navegador, use uma versão otimizada com até 320 MB.';
+            }
+            let totalTexturas = 0;
+            Object.values(imageFiles || {}).forEach(f => totalTexturas += Number(f.size || 0));
+            if (totalTexturas > 80 * 1024 * 1024) {
+                return 'As texturas selecionadas somam ' + (totalTexturas / (1024 * 1024)).toFixed(1) + ' MB. Reduza as imagens para no máximo 80 MB no total.';
+            }
+            return null;
         }
 
         function liberarModelo3DAntigo() {
@@ -1572,15 +1616,17 @@
                 limparDesenhoMesh3D();
                 liberarModelo3DAntigo();
 
-                if (gltfFile && gltfFile.size > 350 * 1024 * 1024) {
+                const problemaTamanho = validarTamanhoModelo3D(objFile, gltfFile, imageFiles);
+                if (problemaTamanho) {
                     document.getElementById('meshLoading').style.display = 'none';
-                    Swal.fire({icon:'warning', title:'Modelo 3D muito grande', text:'Este GLB/GLTF possui mais de 350 MB e pode exceder a memória disponível do navegador. Use uma versão otimizada/simplificada da malha.', confirmButtonColor:'#F59E0B'});
+                    Swal.fire({icon:'warning', title:'Modelo 3D muito pesado', text:problemaTamanho, confirmButtonColor:'#F59E0B'});
                     return;
                 }
 
                 document.getElementById('meshLoadingText').innerText = 'Otimizando texturas para o navegador...';
                 const imageFilesSeguras = await prepararTexturas3DSeguras(imageFiles);
                 const manager = new THREE.LoadingManager();
+                const texturaCache = {};
                 const imageLookup = {};
                 Object.keys(imageFilesSeguras).forEach(k => {
                     imageLookup[k.toLowerCase()] = imageFilesSeguras[k];
@@ -1620,9 +1666,13 @@
                                     const nomeMat = String(mat.name || '').toLowerCase();
                                     let arquivo = Object.keys(imageFilesSeguras).find(n => nomeMat.includes(n.toLowerCase().split('.')[0]));
                                     if (!arquivo) arquivo = Object.keys(imageFilesSeguras)[0];
-                                    const tex = new THREE.TextureLoader().load(criarObjectURL(imageFilesSeguras[arquivo]));
-                                    tex.encoding = THREE.sRGBEncoding; tex.needsUpdate = true;
-                                    mat.map = tex; mat.needsUpdate = true;
+                                    if (!texturaCache[arquivo]) {
+                                        texturaCache[arquivo] = new THREE.TextureLoader().load(criarObjectURL(imageFilesSeguras[arquivo]));
+                                        texturaCache[arquivo].encoding = THREE.sRGBEncoding;
+                                        texturaCache[arquivo].needsUpdate = true;
+                                    }
+                                    mat.map = texturaCache[arquivo];
+                                    mat.needsUpdate = true;
                                 }
                             });
                         }
