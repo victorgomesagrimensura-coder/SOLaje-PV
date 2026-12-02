@@ -351,10 +351,17 @@
             position: relative;
             background: radial-gradient(ellipse at 50% 35%, #263548 0%, #111827 72%);
             overflow: hidden;
-            touch-action: none;
+            touch-action: pan-y;
         }
 
-        #canvas3d-container canvas { display:block; width:100%; height:100%; outline:none; }
+        #canvas3d-container canvas { 
+            display: block; 
+            width: 100%; 
+            height: 100%; 
+            outline: none;
+            touch-action: pan-y;
+        }
+        
         .mesh-viewer-status { position:absolute; left:12px; top:12px; z-index:3; padding:6px 10px; border-radius:8px; color:#e5e7eb; background:rgba(15,23,42,.72); font-size:11px; pointer-events:none; }
         .mesh-toolbar-bottom {
             display: flex;
@@ -757,7 +764,7 @@
 
                                 <div class="form-group">
                                     <label class="form-label" for="mesh_file">1. Modelo Mesh Metashape (.obj + .mtl + .jpg/.png) *</label>
-                                    <p class="text-muted" style="font-size: 0.75rem; margin-bottom: 5px;">Selecione OBJ + MTL + textura(s) juntos. Também aceita GLB único. Para OBJ, mantenha os nomes das texturas iguais aos referenciados no MTL.</p>
+                                    <p class="text-muted" style="font-size: 0.75rem; margin-bottom: 5px;">Selecione OBJ + MTL + textura(s) juntos. Se enviar o OBJ sozinho, o modelo ficará sem cor. Ao enviar os arquivos complementares (MTL + imagens), ele fica colorido. Também aceita GLB único.</p>
                                     <div class="file-upload-wrapper" id="mesh-wrapper" style="border-color: var(--primary-color);">
                                         <div class="file-upload-text">
                                             <svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.36 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
@@ -1136,7 +1143,6 @@
                 });
             }
 
-            // CORREÇÃO CRÍTICA DA AUDITORIA: Adiciona o pop-up interativo com os parâmetros por telhado ao clicar
             if (!finalMap.__hasRoofClickHandler) {
                 finalMap.__hasRoofClickHandler = true;
                 const finalPopup = new maplibregl.Popup({ closeButton: true, closeOnClick: true, maxWidth: '320px' });
@@ -1182,7 +1188,7 @@
             if(hasCoordinates) finalMap.fitBounds(bounds, { padding: 50 });
         }
 
-        // DESENHO LIVRE VIA SATÉLITE
+        // DESENHO LIVRE VIA SATÉLITE - AUDITORIA CORRIGIDA
         let drawMap;
         let drawControl;
         let areaLivreCalculadaM2 = 0;
@@ -1283,7 +1289,7 @@
 
         function simularPlacasNoDrawMap(polygonFeature) {
             try {
-                const bbox = turf.bbox(polygonFeature);
+                if (!polygonFeature || !polygonFeature.geometry) return;
                 const l = parseFloat(document.getElementById('mod_l')?.value) || 1.94;
                 const w = parseFloat(document.getElementById('mod_w')?.value) || 0.99;
                 const sp = parseFloat(document.getElementById('espacamento')?.value) || 0.50;
@@ -1291,8 +1297,6 @@
                 const centro = turf.centroid(polygonFeature);
                 const rotPoly = rot ? turf.transformRotate(polygonFeature, rot, {pivot: centro.geometry.coordinates}) : polygonFeature;
                 const rb = turf.bbox(rotPoly);
-                const stepX = Math.max(l + sp, 0.5) / 1000;
-                const stepY = Math.max(w + sp, 0.5) / 1000;
                 const widthKm = Math.max((rb[2]-rb[0])*111.32*Math.cos(centro.geometry.coordinates[1]*Math.PI/180), 0.001);
                 const heightKm = Math.max((rb[3]-rb[1])*111.32, 0.001);
                 const nx = Math.min(200, Math.max(1, Math.floor((widthKm*1000)/(l+sp))));
@@ -1312,38 +1316,40 @@
                     drawMap.addLayer({id:'placas-draw-layer',type:'fill-extrusion',source:'placas-draw-src',paint:{'fill-extrusion-color':'#0284c7','fill-extrusion-height':1.5,'fill-extrusion-base':1.4,'fill-extrusion-opacity':0.95}});
                 }
                 atualizarEstimativaDesenho();
-            } catch(error) { console.error('Erro na simulação espacial 3D:', error); }
+            } catch(error) { console.error('Erro na simulação espacial no desenho livre:', error); }
         }
 
         function updateAreaDraw(e) {
             const data = drawControl.getAll();
-            if (data.features.length > 0) {
+            if (data && data.features && data.features.length > 0) {
                 const area = turf.area(data); 
                 areaLivreCalculadaM2 = area;
-                document.getElementById('draw-info').innerText = "Área: " + area.toFixed(2) + " m²";
+                const drawInfoEl = document.getElementById('draw-info');
+                if (drawInfoEl) drawInfoEl.innerText = "Área: " + area.toFixed(2) + " m²";
                 atualizarEstimativaDesenho();
 
-                if(e.type !== 'draw.delete') {
+                if(!e || e.type !== 'draw.delete') {
                     simularPlacasNoDrawMap(data.features[data.features.length - 1]);
                 }
             } else {
                 areaLivreCalculadaM2 = 0;
-                document.getElementById('draw-info').innerText = "Área: 0 m²";
+                const drawInfoEl = document.getElementById('draw-info');
+                if (drawInfoEl) drawInfoEl.innerText = "Área: 0 m²";
                 
-                if (drawMap.getLayer('placas-draw-layer')) {
+                if (drawMap && drawMap.getLayer('placas-draw-layer')) {
                     drawMap.removeLayer('placas-draw-layer');
                     drawMap.removeSource('placas-draw-src');
                 }
 
-                if(e.type !== 'draw.delete') {
-                    drawControl.changeMode('draw_polygon');
+                if(!e || e.type !== 'draw.delete') {
+                    if (drawControl) drawControl.changeMode('draw_polygon');
                 }
             }
         }
 
         function confirmarDesenhoLivre() {
-            const data = drawControl.getAll();
-            if(data.features.length > 0) {
+            const data = drawControl ? drawControl.getAll() : null;
+            if(data && data.features && data.features.length > 0) {
                 geojsonLivreDesenhado = data;
                 Swal.fire({
                     toast: true, position: 'top-end', icon: 'success',
@@ -1355,7 +1361,7 @@
             }
         }
 
-        // ESTÚDIO 3D (THREE.JS METASHAPE INTEGRATION)
+        // ESTÚDIO 3D (THREE.JS METASHAPE INTEGRATION) - CORRIGIDO AUDITORIA
         let scene, camera, renderer, controls, meshObject;
         let meshDrawingMode = false;
         let meshPoints = [];
@@ -1400,6 +1406,7 @@
             renderer.toneMappingExposure = 1.15;
             renderer.domElement.setAttribute('aria-label', 'Visualizador interativo de modelo 3D');
             renderer.domElement.tabIndex = 0;
+            renderer.domElement.style.touchAction = 'pan-y';
             container.innerHTML = '';
             container.appendChild(renderer.domElement);
 
@@ -1656,7 +1663,6 @@
                 });
                 manager.onError = url => console.warn('Recurso de textura não localizado:', url);
                 manager.onLoad = () => {
-                    // Mantém as URLs vivas até o navegador terminar de carregar todas as imagens.
                     objectUrls.forEach(url => { try { URL.revokeObjectURL(url); } catch (_) {} });
                     if (meshObjectUrls === objectUrls) meshObjectUrls = [];
                 };
@@ -1683,7 +1689,19 @@
                     const objLoader = new THREE.OBJLoader(manager);
                     if (materials) objLoader.setMaterials(materials);
                     object = objLoader.parse(objText);
-                    if (!materials && Object.keys(imageFilesSeguras).length) {
+                    
+                    // CORREÇÃO DA AUDITORIA (REQUISITO 1): Se inserido OBJ sozinho (sem MTL e sem texturas), fica sem cor (cinza neutro)
+                    if (!materials && Object.keys(imageFilesSeguras).length === 0) {
+                        object.traverse(child => {
+                            if (!child.isMesh) return;
+                            child.material = new THREE.MeshStandardMaterial({
+                                color: 0x9ca3af,
+                                roughness: 0.8,
+                                metalness: 0.1,
+                                side: THREE.DoubleSide
+                            });
+                        });
+                    } else if (!materials && Object.keys(imageFilesSeguras).length > 0) {
                         const firstTexture = imageFilesSeguras[Object.keys(imageFilesSeguras)[0]];
                         const texture = new THREE.TextureLoader(manager).load(criarObjectURL(firstTexture));
                         texture.encoding = THREE.sRGBEncoding;
@@ -1707,10 +1725,6 @@
                     mats.forEach(mat => {
                         if (!mat) return;
                         mat.side = THREE.DoubleSide;
-                        if (!mat.map && !mtlFile && !gltfFile) {
-                            mat.color = new THREE.Color(0xb9c5d2);
-                            mat.roughness = 0.86;
-                        }
                         mat.needsUpdate = true;
                     });
                     if (child.geometry && !child.geometry.attributes.normal) child.geometry.computeVertexNormals();
@@ -1721,8 +1735,7 @@
                 const rawSize = box.getSize(new THREE.Vector3());
                 const rawMax = Math.max(rawSize.x, rawSize.y, rawSize.z);
                 if (!Number.isFinite(rawMax) || rawMax <= 0) throw new Error('O modelo possui dimensões inválidas ou está vazio.');
-                // Mantém a escala original em metros: não distorcer medidas/áreas usadas no dimensionamento fotovoltaico.
-                // Coordenadas UTM são centralizadas pela caixa delimitadora abaixo, sem alterar a escala da geometria.
+
                 const scaleFactor = 1;
                 object.scale.setScalar(scaleFactor);
                 object.updateMatrixWorld(true);
@@ -2039,7 +2052,6 @@
         }
 
         function mostrarModeloFinal3D() {
-            // Não duplica a fotogrametria: o modelo e os módulos permanecem no visualizador principal.
             const panel = document.getElementById('finalMesh3DPanel');
             if (!panel) return;
             const count = groupPlacas3D ? groupPlacas3D.children.length : 0;
@@ -2063,7 +2075,6 @@
                 modoAnaliseAtivo = '3d';
                 document.getElementById('tab-3d').classList.add('active');
                 document.getElementById('pane-3d').classList.add('active');
-                // CORREÇÃO CRÍTICA DA AUDITORIA: Garante inicialização e redimensionamento ThreeJS na aba 3D
                 initThreeJS();
                 setTimeout(() => {
                     const container = document.getElementById('canvas3d-container');
@@ -2313,7 +2324,6 @@
                     
                     resultadoArea.style.display = "block";
 
-                    // CORREÇÃO CRÍTICA DA AUDITORIA: Renderiza as placas e prédios no mapa 3D da página
                     if (data.geojson_placas || data.geojson_predios || data.geojson) {
                         initFinalMap(data.geojson_predios || data.geojson, data.geojson_placas);
                     }
@@ -2591,7 +2601,7 @@ async function toggleAdminDashboard() {
       document.getElementById('admProjects').textContent = d.projetos;
       document.getElementById('admAnalyses').textContent = d.analises;
       document.getElementById('admTopFunction').textContent = d.top_function || '—';
-      document.getElementById('admUsersTable').innerHTML = d.usuarios_lista.map(u => `<tr><td>${escapeHtml(u.usuario)}</td><td>${u.projetos}</td><td>${u.analises}</td><td>${escapeHtml(u.ultimo_acesso || '—')}</td></tr>`).join('');
+      document.getElementById('admUsersTable').innerHTML = d.usuarios_lista.map(u => `<tr><td>${escapeHtml(u.usuario)}</td><td>${u.projetos}</td><td>${escapeHtml(u.ultimo_acesso || '—')}</td></tr>`).join('');
     } catch (e) { alert(e.message); }
   }
 }
