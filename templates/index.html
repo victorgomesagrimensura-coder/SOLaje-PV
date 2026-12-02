@@ -1554,6 +1554,7 @@
         }
 
         function liberarModelo3DAntigo() {
+            destruirVisualizadorFinal3D();
             liberarRecursosObjeto3D(meshObject);
             liberarRecursosObjeto3D(groupPlacas3D);
             meshObject = null;
@@ -1883,6 +1884,7 @@
 
         let orientacaoPlacasGraus = 0;
         let finalMeshScene, finalMeshCamera, finalMeshRenderer, finalMeshControls;
+        let finalMeshObject = null, finalMeshAnimationId = null, finalMeshResizeHandler = null;
 
         function alterarOrientacaoPlacas(valor) {
             orientacaoPlacasGraus = Number(valor) || 0;
@@ -2041,15 +2043,135 @@
             document.getElementById('fator_sombreamento').value = fatorMedio;
         }
 
+        function destruirVisualizadorFinal3D() {
+            if (finalMeshAnimationId !== null) {
+                cancelAnimationFrame(finalMeshAnimationId);
+                finalMeshAnimationId = null;
+            }
+            if (finalMeshResizeHandler) {
+                window.removeEventListener('resize', finalMeshResizeHandler);
+                finalMeshResizeHandler = null;
+            }
+            if (finalMeshControls && typeof finalMeshControls.dispose === 'function') {
+                finalMeshControls.dispose();
+            }
+            finalMeshControls = null;
+            if (finalMeshRenderer) {
+                try {
+                    finalMeshRenderer.renderLists && finalMeshRenderer.renderLists.dispose();
+                    finalMeshRenderer.dispose();
+                    if (finalMeshRenderer.forceContextLoss) finalMeshRenderer.forceContextLoss();
+                } catch (e) {
+                    console.warn('Não foi possível liberar completamente o visualizador final 3D:', e);
+                }
+                const canvas = finalMeshRenderer.domElement;
+                if (canvas && canvas.parentNode) canvas.parentNode.removeChild(canvas);
+            }
+            finalMeshRenderer = null;
+            if (finalMeshScene) finalMeshScene.clear();
+            finalMeshScene = null;
+            finalMeshCamera = null;
+            finalMeshObject = null;
+        }
+
         function mostrarModeloFinal3D() {
-            // Não duplica a fotogrametria: o modelo e os módulos permanecem no visualizador principal.
             const panel = document.getElementById('finalMesh3DPanel');
-            if (!panel) return;
-            const count = groupPlacas3D ? groupPlacas3D.children.length : 0;
+            const host = document.getElementById('finalMesh3DCanvas');
             const countEl = document.getElementById('finalMesh3DCount');
+            if (!panel || !host) return;
+
+            const count = groupPlacas3D ? groupPlacas3D.children.length : 0;
             if (countEl) countEl.textContent = `${count} módulos`;
+
             panel.style.display = 'block';
-            panel.innerHTML = `<div style="padding:18px;border:1px solid #e5e7eb;border-radius:14px;background:#f8fafc;"><strong style="color:#047857;">Modelo 3D mantido no visualizador principal</strong><div style="margin-top:6px;color:#6b7280;font-size:.9rem;">A malha e os módulos continuam disponíveis no visualizador 3D acima. O sistema evita duplicar a fotogrametria para preservar a memória do navegador.</div></div>`;
+
+            if (!meshObject) {
+                destruirVisualizadorFinal3D();
+                host.innerHTML = '<div style="padding:18px;color:#fff;">Nenhuma malha 3D está carregada para exibição.</div>';
+                return;
+            }
+
+            destruirVisualizadorFinal3D();
+            host.innerHTML = '';
+
+            try {
+                const width = Math.max(host.clientWidth || 800, 1);
+                const height = Math.max(host.clientHeight || 420, 1);
+
+                finalMeshScene = new THREE.Scene();
+                finalMeshScene.background = new THREE.Color(0x111827);
+
+                finalMeshCamera = new THREE.PerspectiveCamera(45, width / height, 0.01, 100000);
+                finalMeshRenderer = new THREE.WebGLRenderer({
+                    antialias: true,
+                    alpha: false,
+                    powerPreference: 'high-performance'
+                });
+                finalMeshRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+                finalMeshRenderer.setSize(width, height);
+                host.appendChild(finalMeshRenderer.domElement);
+
+                finalMeshControls = new THREE.OrbitControls(finalMeshCamera, finalMeshRenderer.domElement);
+                finalMeshControls.enableDamping = true;
+                finalMeshControls.dampingFactor = 0.06;
+
+                finalMeshScene.add(new THREE.HemisphereLight(0xffffff, 0x475569, 1.15));
+                const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+                keyLight.position.set(30, 50, 25);
+                finalMeshScene.add(keyLight);
+
+                // Clones compartilham geometrias e materiais com o visualizador principal.
+                // Assim, o segundo visor não duplica os buffers pesados da fotogrametria.
+                finalMeshObject = meshObject.clone(true);
+                finalMeshScene.add(finalMeshObject);
+
+                if (groupPlacas3D && groupPlacas3D.children.length) {
+                    finalMeshScene.add(groupPlacas3D.clone(true));
+                }
+
+                const bounds = new THREE.Box3().setFromObject(finalMeshScene);
+                const size = bounds.getSize(new THREE.Vector3());
+                const center = bounds.getCenter(new THREE.Vector3());
+                const maxDim = Math.max(size.x, size.y, size.z, 1);
+                const distance = maxDim * 1.8;
+
+                finalMeshCamera.near = Math.max(maxDim / 10000, 0.01);
+                finalMeshCamera.far = Math.max(maxDim * 100, 1000);
+                finalMeshCamera.position.set(
+                    center.x + distance,
+                    center.y + distance * 0.75,
+                    center.z + distance
+                );
+                finalMeshControls.target.copy(center);
+                finalMeshControls.minDistance = Math.max(maxDim * 0.02, 0.1);
+                finalMeshControls.maxDistance = Math.max(maxDim * 50, 100);
+                finalMeshCamera.updateProjectionMatrix();
+                finalMeshControls.update();
+
+                const resizeFinalViewer = function() {
+                    if (!finalMeshRenderer || !finalMeshCamera || !host.isConnected) return;
+                    const w = Math.max(host.clientWidth || 800, 1);
+                    const h = Math.max(host.clientHeight || 420, 1);
+                    finalMeshCamera.aspect = w / h;
+                    finalMeshCamera.updateProjectionMatrix();
+                    finalMeshRenderer.setSize(w, h);
+                };
+                finalMeshResizeHandler = resizeFinalViewer;
+                window.addEventListener('resize', finalMeshResizeHandler);
+                requestAnimationFrame(resizeFinalViewer);
+
+                const animateFinalViewer = function() {
+                    if (!finalMeshRenderer || !finalMeshScene || !finalMeshCamera) return;
+                    finalMeshAnimationId = requestAnimationFrame(animateFinalViewer);
+                    if (finalMeshControls) finalMeshControls.update();
+                    finalMeshRenderer.render(finalMeshScene, finalMeshCamera);
+                };
+                animateFinalViewer();
+            } catch (error) {
+                console.error('Erro ao iniciar o visualizador final 3D:', error);
+                destruirVisualizadorFinal3D();
+                host.innerHTML = '<div style="padding:18px;color:#fff;">Não foi possível abrir a visualização 3D final. O modelo continua disponível no visualizador principal.</div>';
+            }
         }
 
         function switchTab(pane) {
