@@ -566,13 +566,13 @@
       <div id="authError" class="auth-error"></div>
       <input id="loginUsuario" class="auth-input" autocomplete="username" placeholder="Usuário">
       <input id="loginSenha" class="auth-input" type="password" autocomplete="current-password" placeholder="Senha">
-      <button class="auth-btn" onclick="loginPortal()">Entrar na plataforma</button>
-      <button class="auth-btn auth-secondary" onclick="mostrarCadastro()">Criar minha conta</button>
+      <button type="button" class="auth-btn" onclick="loginPortal()">Entrar na plataforma</button>
+      <button type="button" class="auth-btn auth-secondary" onclick="mostrarCadastro()">Criar minha conta</button>
       <div id="registerBox" style="display:none;margin-top:18px;padding-top:18px;border-top:1px solid #e5e7eb">
         <input id="regNome" class="auth-input" placeholder="Nome completo">
         <input id="regUsuario" class="auth-input" placeholder="Novo usuário">
         <input id="regSenha" class="auth-input" type="password" placeholder="Senha (mín. 6 caracteres)">
-        <button class="auth-btn" onclick="registrarPortal()">Criar conta</button>
+        <button type="button" class="auth-btn" onclick="registrarPortal()">Criar conta</button>
       </div>
     </div></div>
   </div>
@@ -2147,56 +2147,250 @@
     </script>
 
 <script>
+// =====================================================================
+// SOLAJE ONLINE — AUTENTICAÇÃO, PROJETOS, ADMIN E MÉTRICAS
+// =====================================================================
 let currentUser = null;
 let currentProjectId = null;
 
-async function apiJSON(url, options={}) {
+async function apiJSON(url, options = {}) {
   const r = await fetch(url, options);
   let d = {};
-  try { d = await r.json(); } catch(e) {}
+  try { d = await r.json(); } catch (e) {}
   if (!r.ok) throw new Error(d.erro || d.error || 'Erro na comunicação com o servidor.');
   return d;
 }
-function showAuthError(msg){ const e=document.getElementById('authError'); e.textContent=msg; e.style.display='block'; }
-function mostrarCadastro(){ const b=document.getElementById('registerBox'); b.style.display=b.style.display==='none'?'block':'none'; }
-async function loginPortal(){
-  try{
-    const d=await apiJSON('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario:document.getElementById('loginUsuario').value.trim(),senha:document.getElementById('loginSenha').value})});
-    currentUser=d.usuario; document.body.classList.remove('portal-lock'); document.getElementById('authScreen').style.display='none'; document.getElementById('portalDashboard').style.display='block';
-    document.getElementById('welcomeUser').textContent=`Olá, ${currentUser.nome} • ${currentUser.acesso}`;
-    document.getElementById('adminToggle').style.display=currentUser.acesso==='Administrador'?'inline-flex':'none';
+
+function showAuthError(msg) {
+  const e = document.getElementById('authError');
+  if (!e) return;
+  e.textContent = msg || 'Não foi possível concluir a operação.';
+  e.style.display = 'block';
+}
+
+function limparAuthError() {
+  const e = document.getElementById('authError');
+  if (e) {
+    e.textContent = '';
+    e.style.display = 'none';
+  }
+}
+
+function mostrarCadastro() {
+  limparAuthError();
+  const b = document.getElementById('registerBox');
+  if (!b) return;
+  b.style.display = b.style.display === 'none' ? 'block' : 'none';
+}
+
+async function loginPortal() {
+  limparAuthError();
+  const usuarioEl = document.getElementById('loginUsuario');
+  const senhaEl = document.getElementById('loginSenha');
+  const btn = document.querySelector('#authScreen .auth-btn:not(.auth-secondary)');
+
+  const usuario = (usuarioEl?.value || '').trim();
+  const senha = senhaEl?.value || '';
+
+  if (!usuario || !senha) {
+    showAuthError('Informe o usuário e a senha.');
+    return;
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.dataset.originalText = btn.textContent;
+    btn.textContent = 'Entrando...';
+  }
+
+  try {
+    const d = await apiJSON('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ usuario, senha })
+    });
+
+    currentUser = d.usuario;
+    document.body.classList.remove('portal-lock');
+    document.getElementById('authScreen').style.display = 'none';
+    document.getElementById('portalDashboard').style.display = 'block';
+    document.getElementById('welcomeUser').textContent = `Olá, ${currentUser.nome} • ${currentUser.acesso}`;
+    document.getElementById('adminToggle').style.display = currentUser.acesso === 'Administrador' ? 'inline-flex' : 'none';
     await carregarDashboard();
-  }catch(e){showAuthError(e.message)}
+  } catch (e) {
+    showAuthError(e.message);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = btn.dataset.originalText || 'Entrar na plataforma';
+    }
+  }
 }
-async function registrarPortal(){
-  try{ const d=await apiJSON('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:document.getElementById('regNome').value.trim(),usuario:document.getElementById('regUsuario').value.trim(),senha:document.getElementById('regSenha').value})}); alert(d.mensagem||'Conta criada. Faça login.'); document.getElementById('registerBox').style.display='none'; }
-  catch(e){showAuthError(e.message)}
+
+async function registrarPortal() {
+  limparAuthError();
+  const nome = (document.getElementById('regNome')?.value || '').trim();
+  const usuario = (document.getElementById('regUsuario')?.value || '').trim();
+  const senha = document.getElementById('regSenha')?.value || '';
+
+  if (nome.length < 2) {
+    showAuthError('Informe seu nome completo.');
+    return;
+  }
+  if (usuario.length < 3) {
+    showAuthError('O usuário precisa ter pelo menos 3 caracteres.');
+    return;
+  }
+  if (senha.length < 6) {
+    showAuthError('A senha precisa ter pelo menos 6 caracteres.');
+    return;
+  }
+
+  const btn = document.querySelector('#registerBox .auth-btn');
+  if (btn) {
+    btn.disabled = true;
+    btn.dataset.originalText = btn.textContent;
+    btn.textContent = 'Criando conta...';
+  }
+
+  try {
+    const d = await apiJSON('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome, usuario, senha })
+    });
+
+    alert(d.mensagem || 'Conta criada com sucesso. Faça login.');
+    document.getElementById('registerBox').style.display = 'none';
+    document.getElementById('loginUsuario').value = usuario;
+    document.getElementById('loginSenha').value = senha;
+  } catch (e) {
+    showAuthError(e.message);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = btn.dataset.originalText || 'Criar conta';
+    }
+  }
 }
-async function logoutPortal(){ await fetch('/api/auth/logout',{method:'POST'}); location.reload(); }
-async function carregarDashboard(){
-  try{ const d=await apiJSON('/api/dashboard'); document.getElementById('statProjects').textContent=d.stats.projetos; document.getElementById('statAnalyses').textContent=d.stats.analises; document.getElementById('statPower').textContent=Number(d.stats.potencia_kwp||0).toLocaleString('pt-BR',{maximumFractionDigits:1}); document.getElementById('statLast').textContent=d.stats.ultimo_acesso||'—'; renderProjetos(d.projetos); }
-  catch(e){ alert(e.message); }
+
+async function logoutPortal() {
+  try { await fetch('/api/auth/logout', { method: 'POST' }); }
+  finally { location.reload(); }
 }
-function renderProjetos(items){
-  const g=document.getElementById('projectGrid'); g.innerHTML=`<div class="project-card new" onclick="novoProjeto()"><div class="icon">＋</div><h4>Novo projeto</h4><p>Comece uma nova análise fotovoltaica usando qualquer um dos modos do sistema.</p><div class="project-meta"><span>2D • 3D • Desenho</span><b>Criar</b></div></div>`;
-  if(!items.length){g.innerHTML+=`<div class="empty-projects" style="grid-column:1/-1">Nenhum projeto salvo ainda. Use <b>＋ Novo projeto</b> para iniciar seu primeiro estudo.</div>`;return;}
-  items.forEach(p=>{ const el=document.createElement('div'); el.className='project-card'; el.onclick=()=>abrirProjeto(p.id); el.innerHTML=`<div class="icon">☀</div><h4>${escapeHtml(p.nome)}</h4><p>${escapeHtml(p.descricao||'Projeto fotovoltaico')}</p><div class="project-meta"><span>${escapeHtml(p.updated_at||'')}</span><b>${Number(p.total_potencia||0).toLocaleString('pt-BR',{maximumFractionDigits:2})} kWp</b></div>`; g.appendChild(el); });
+
+async function carregarDashboard() {
+  try {
+    const d = await apiJSON('/api/dashboard');
+    document.getElementById('statProjects').textContent = d.stats.projetos;
+    document.getElementById('statAnalyses').textContent = d.stats.analises;
+    document.getElementById('statPower').textContent = Number(d.stats.potencia_kwp || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    document.getElementById('statLast').textContent = d.stats.ultimo_acesso || '—';
+    renderProjetos(d.projetos);
+  } catch (e) {
+    alert(e.message);
+  }
 }
-        function escapeHtml(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
-async function novoProjeto(){
-  try{ const nome=prompt('Nome do novo projeto:',`Projeto ${new Date().toLocaleDateString('pt-BR')}`); if(!nome)return; const d=await apiJSON('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome,descricao:'Novo estudo fotovoltaico'})}); abrirWorkspace(d.project.id); }
-  catch(e){alert(e.message)}
+
+function renderProjetos(items) {
+  const g = document.getElementById('projectGrid');
+  g.innerHTML = `<div class="project-card new" onclick="novoProjeto()"><div class="icon">＋</div><h4>Novo projeto</h4><p>Comece uma nova análise fotovoltaica usando qualquer um dos modos do sistema.</p><div class="project-meta"><span>2D • 3D • Desenho</span><b>Criar</b></div></div>`;
+  if (!items.length) {
+    g.innerHTML += `<div class="empty-projects" style="grid-column:1/-1">Nenhum projeto salvo ainda. Use <b>＋ Novo projeto</b> para iniciar seu primeiro estudo.</div>`;
+    return;
+  }
+  items.forEach(p => {
+    const el = document.createElement('div');
+    el.className = 'project-card';
+    el.onclick = () => abrirProjeto(p.id);
+    el.innerHTML = `<div class="icon">☀</div><h4>${escapeHtml(p.nome)}</h4><p>${escapeHtml(p.descricao || 'Projeto fotovoltaico')}</p><div class="project-meta"><span>${escapeHtml(p.updated_at || '')}</span><b>${Number(p.total_potencia || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kWp</b></div>`;
+    g.appendChild(el);
+  });
 }
-async function abrirProjeto(id){try{const d=await apiJSON('/api/projects/'+id); abrirWorkspace(d.project.id,d.project.nome); }catch(e){alert(e.message)}}
-function abrirWorkspace(id,nome){currentProjectId=id; document.getElementById('portalDashboard').style.display='none'; document.getElementById('workspaceShell').style.display='block'; document.getElementById('workspaceProjectName').textContent=nome||'Novo projeto'; window.scrollTo(0,0);}
-function voltarDashboard(){document.getElementById('workspaceShell').style.display='none';document.getElementById('portalDashboard').style.display='block';carregarDashboard();}
-async function salvarProjetoAtual(){
-  if(!currentProjectId){alert('Crie ou abra um projeto primeiro.');return}
-  try{ const nome=prompt('Nome do projeto:',document.getElementById('workspaceProjectName').textContent)||document.getElementById('workspaceProjectName').textContent; const d=await apiJSON('/api/projects/'+currentProjectId,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome,descricao:'Estudo fotovoltaico',resultado:window.__lastSolarResult||{}})}); document.getElementById('workspaceProjectName').textContent=d.project.nome; alert('Projeto salvo com sucesso.'); }
-  catch(e){alert(e.message)}
+
+function escapeHtml(v) {
+  return String(v ?? '').replace(/[&<>"']/g, function(c) {
+    return {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c];
+  });
 }
-async function toggleAdminDashboard(){const el=document.getElementById('adminDashboard'); el.style.display=el.style.display==='none'?'block':'none'; if(el.style.display==='block'){try{const d=await apiJSON('/api/admin/stats');document.getElementById('admUsers').textContent=d.usuarios;document.getElementById('admProjects').textContent=d.projetos;document.getElementById('admAnalyses').textContent=d.analises;document.getElementById('admTopFunction').textContent=d.top_function||'—';document.getElementById('admUsersTable').innerHTML=d.usuarios_lista.map(u=>`<tr><td>${escapeHtml(u.usuario)}</td><td>${u.projetos}</td><td>${u.analises}</td><td>${escapeHtml(u.ultimo_acesso||'—')}</td></tr>`).join('')}catch(e){alert(e.message)}}}
-(async()=>{try{const d=await apiJSON('/api/auth/me');currentUser=d.usuario;document.body.classList.remove('portal-lock');document.getElementById('authScreen').style.display='none';document.getElementById('portalDashboard').style.display='block';document.getElementById('welcomeUser').textContent=`Olá, ${currentUser.nome} • ${currentUser.acesso}`;document.getElementById('adminToggle').style.display=currentUser.acesso==='Administrador'?'inline-flex':'none';await carregarDashboard();}catch(e){}})();
+
+async function novoProjeto() {
+  try {
+    const nome = prompt('Nome do novo projeto:', `Projeto ${new Date().toLocaleDateString('pt-BR')}`);
+    if (!nome) return;
+    const d = await apiJSON('/api/projects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome, descricao: 'Novo estudo fotovoltaico' })
+    });
+    abrirWorkspace(d.project.id);
+  } catch (e) { alert(e.message); }
+}
+
+async function abrirProjeto(id) {
+  try {
+    const d = await apiJSON('/api/projects/' + id);
+    abrirWorkspace(d.project.id, d.project.nome);
+  } catch (e) { alert(e.message); }
+}
+
+function abrirWorkspace(id, nome) {
+  currentProjectId = id;
+  document.getElementById('portalDashboard').style.display = 'none';
+  document.getElementById('workspaceShell').style.display = 'block';
+  document.getElementById('workspaceProjectName').textContent = nome || 'Novo projeto';
+  window.scrollTo(0, 0);
+}
+
+function voltarDashboard() {
+  document.getElementById('workspaceShell').style.display = 'none';
+  document.getElementById('portalDashboard').style.display = 'block';
+  carregarDashboard();
+}
+
+async function salvarProjetoAtual() {
+  if (!currentProjectId) { alert('Crie ou abra um projeto primeiro.'); return; }
+  try {
+    const nome = prompt('Nome do projeto:', document.getElementById('workspaceProjectName').textContent) || document.getElementById('workspaceProjectName').textContent;
+    const d = await apiJSON('/api/projects/' + currentProjectId, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome, descricao: 'Estudo fotovoltaico', resultado: window.__lastSolarResult || {} })
+    });
+    document.getElementById('workspaceProjectName').textContent = d.project.nome;
+    alert('Projeto salvo com sucesso.');
+  } catch (e) { alert(e.message); }
+}
+
+async function toggleAdminDashboard() {
+  const el = document.getElementById('adminDashboard');
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+  if (el.style.display === 'block') {
+    try {
+      const d = await apiJSON('/api/admin/stats');
+      document.getElementById('admUsers').textContent = d.usuarios;
+      document.getElementById('admProjects').textContent = d.projetos;
+      document.getElementById('admAnalyses').textContent = d.analises;
+      document.getElementById('admTopFunction').textContent = d.top_function || '—';
+      document.getElementById('admUsersTable').innerHTML = d.usuarios_lista.map(u => `<tr><td>${escapeHtml(u.usuario)}</td><td>${u.projetos}</td><td>${u.analises}</td><td>${escapeHtml(u.ultimo_acesso || '—')}</td></tr>`).join('');
+    } catch (e) { alert(e.message); }
+  }
+}
+
+(async function iniciarPortal() {
+  try {
+    const d = await apiJSON('/api/auth/me');
+    currentUser = d.usuario;
+    document.body.classList.remove('portal-lock');
+    document.getElementById('authScreen').style.display = 'none';
+    document.getElementById('portalDashboard').style.display = 'block';
+    document.getElementById('welcomeUser').textContent = `Olá, ${currentUser.nome} • ${currentUser.acesso}`;
+    document.getElementById('adminToggle').style.display = currentUser.acesso === 'Administrador' ? 'inline-flex' : 'none';
+    await carregarDashboard();
+  } catch (e) {
+    // Sem sessão: permanece na tela de login.
+  }
+})();
 </script>
 
 <script>
