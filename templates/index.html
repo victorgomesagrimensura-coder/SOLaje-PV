@@ -1419,23 +1419,28 @@
             if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
         }
 
-        function updateSunPosition(timeInHours) {
+        function updateSunPosition(timeInHours, avaliarSombra = true) {
             if(!dirLight) return;
-            const hourStr = Math.floor(timeInHours).toString().padStart(2, '0');
-            const minStr = ((timeInHours % 1) * 60).toString().padStart(2, '0');
+            const hora = Number(timeInHours);
+            if (!Number.isFinite(hora)) return;
+
+            const hourStr = Math.floor(hora).toString().padStart(2, '0');
+            const minStr = Math.floor((hora % 1) * 60).toString().padStart(2, '0');
             const display = `${hourStr}:${minStr}`;
             const mainDisplay = document.getElementById('sunTimeDisplay');
             const btnDisplay = document.getElementById('sunTimeDisplayBtn');
             if (mainDisplay) mainDisplay.innerText = display;
             if (btnDisplay) btnDisplay.innerText = display;
 
-            const hourAngle = (timeInHours - 12) * 15 * (Math.PI / 180); 
+            const hourAngle = (hora - 12) * 15 * (Math.PI / 180);
             const elevation = Math.cos(hourAngle) * 50;
             const azimuth = Math.sin(hourAngle) * 50;
-            
+
             dirLight.position.set(azimuth, elevation, 50);
 
-            if(groupPlacas3D && groupPlacas3D.children.length > 0) {
+            // Durante a média diária, a posição solar é atualizada sem disparar
+            // uma segunda análise redundante para o mesmo horário.
+            if (avaliarSombra && groupPlacas3D && groupPlacas3D.children.length > 0) {
                 avaliarSombreamentoInstantaneo();
             }
         }
@@ -1791,47 +1796,75 @@
         }
 
         function avaliarSombreamentoInstantaneo() {
-            if(!groupPlacas3D || groupPlacas3D.children.length === 0 || !meshObject) return 0;
-            
-            let sunDir = new THREE.Vector3().subVectors(dirLight.position, new THREE.Vector3(0,0,0)).normalize();
+            if (!groupPlacas3D || groupPlacas3D.children.length === 0 || !meshObject || !dirLight) return 0;
+
+            const paineis = groupPlacas3D.children;
+            const total = paineis.length;
             let paineisSombreados = 0;
-            let total = groupPlacas3D.children.length;
 
-            groupPlacas3D.children.forEach(panel => {
-                let worldPos = new THREE.Vector3();
-                panel.getWorldPosition(worldPos);
-                
-                raycaster.set(worldPos, sunDir);
-                let intersects = raycaster.intersectObject(meshObject, true);
-                
-                if(intersects.length > 0) {
-                    paineisSombreados++;
-                    panel.material = panel.userData.matSombra; 
-                } else {
-                    panel.material = panel.userData.matSol; 
+            // Atualiza as matrizes uma única vez. Antes, getWorldPosition() era
+            // chamado para cada painel e podia provocar atualizações repetidas.
+            scene.updateMatrixWorld(true);
+
+            const sunDir = dirLight.position.clone().normalize();
+            const origem = new THREE.Vector3();
+            const limitesMalha = new THREE.Box3().setFromObject(meshObject);
+            const esferaLimites = limitesMalha.getBoundingSphere(new THREE.Sphere());
+
+            raycaster.near = 0.02; // evita interseções numéricas imediatamente junto à origem
+
+            for (let i = 0; i < total; i++) {
+                const panel = paineis[i];
+                origem.setFromMatrixPosition(panel.matrixWorld);
+
+                // Limita o comprimento do raio à extensão real da malha carregada.
+                // Isso evita testar distâncias inúteis depois de ultrapassar o modelo.
+                raycaster.far = Math.max(0.05, origem.distanceTo(esferaLimites.center) + esferaLimites.radius);
+                raycaster.set(origem, sunDir);
+
+                // Só precisamos saber se existe ao menos uma obstrução.
+                const intersects = raycaster.intersectObject(meshObject, true);
+                const sombreado = intersects.length > 0;
+
+                if (sombreado) paineisSombreados++;
+
+                // Não reatribui o material quando o estado do painel não mudou.
+                if (sombreado && !panel.userData._sombreado) {
+                    panel.material = panel.userData.matSombra;
+                    panel.userData._sombreado = true;
+                } else if (!sombreado && panel.userData._sombreado) {
+                    panel.material = panel.userData.matSol;
+                    panel.userData._sombreado = false;
                 }
-            });
+            }
 
-            let percSombra = (paineisSombreados / total) * 100;
-            document.getElementById('shadingPercentage').innerText = percSombra.toFixed(1) + "%";
+            const percSombra = total > 0 ? (paineisSombreados / total) * 100 : 0;
+            const indicador = document.getElementById('shadingPercentage');
+            if (indicador) indicador.innerText = percSombra.toFixed(1) + "%";
             return percSombra;
         }
 
         function calcularMediaSombreamentoDiaria() {
             let sumShadows = 0;
             let count = 0;
-            const hourOriginal = document.getElementById('sunTimeSlider').value;
+            const controleHorario = document.getElementById('sunTimeSlider');
+            const hourOriginal = controleHorario ? Number(controleHorario.value) : 12;
 
-            for(let h = 8; h <= 16; h += 1) {
-                updateSunPosition(h);
+            // Amostra 9 horários (08h–16h). Cada horário gera exatamente uma
+            // avaliação, evitando o processamento duplicado que existia antes.
+            for (let h = 8; h <= 16; h += 1) {
+                updateSunPosition(h, false);
                 sumShadows += avaliarSombreamentoInstantaneo();
                 count++;
             }
-            
-            updateSunPosition(hourOriginal);
-            
-            let fatorMedio = (sumShadows / count) / 100.0;
-            document.getElementById('fator_sombreamento').value = fatorMedio;
+
+            // Restaura a posição solar selecionada pelo usuário e atualiza a
+            // visualização instantânea uma única vez.
+            updateSunPosition(hourOriginal, true);
+
+            const fatorMedio = count > 0 ? (sumShadows / count) / 100.0 : 0;
+            const campoFator = document.getElementById('fator_sombreamento');
+            if (campoFator) campoFator.value = fatorMedio.toFixed(4);
         }
 
         // CONTROLADOR DE ABAS
