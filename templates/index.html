@@ -785,6 +785,7 @@
                                 <div id="mesh-toolbar" class="mesh-toolbar-bottom" style="display: none;">
                                     <button type="button" class="mesh-tool-btn danger" onclick="limparDesenhoMesh3D()">↺ Limpar pontos</button>
                                     <button type="button" class="mesh-tool-btn success" onclick="calcularAreaEAvancar()">▦ Renderizar placas</button>
+                                    <button type="button" class="mesh-tool-btn neutral" id="btnOrientacaoPlacas" onclick="alternarOrientacaoPlacas()" title="Girar módulos 90° (retrato ⇄ paisagem)">⟳ Vertical</button>
                                     <button type="button" class="mesh-tool-btn neutral" onclick="toggleSunControls()">☀ Sombra <span id="sunTimeDisplayBtn">12:00</span></button>
                                 </div>
                                 <div id="sun-controls-bottom" class="sun-controls-bottom" style="display:none;">
@@ -1355,6 +1356,8 @@
         let areaMeshCalculadaM2 = 0;
         let inclinaMeshEstimada = 15.0; 
         let groupPlacas3D = null;
+        let orientacaoPaisagem = false;   // false = vertical (retrato), true = horizontal (paisagem)
+        let ultimoPoligonoPlacas = null;  // guarda polígono/normal para re-renderizar ao girar 90°
         let pointerDownPos = new THREE.Vector2();
         let dirLight;
 
@@ -1663,6 +1666,7 @@
                 groupPlacas3D = null;
             }
             areaMeshCalculadaM2 = 0;
+            ultimoPoligonoPlacas = null;
             document.getElementById('shadingPercentage').innerText = "0%";
             document.getElementById('fator_sombreamento').value = "0";
         }
@@ -1697,12 +1701,16 @@
             inclinaMeshEstimada = Math.acos(Math.abs(normalNorm.y)) * (180 / Math.PI);
             if (isNaN(inclinaMeshEstimada)) inclinaMeshEstimada = 15.0;
 
-            renderPlacasIndividuaisEspaciais(closedPoints, normalNorm);
+            const qtPlacas = renderPlacasIndividuaisEspaciais(closedPoints, normalNorm);
 
-            Swal.fire({
-                toast: true, position: 'top-end', icon: 'success',
-                title: 'Placas Simuladas! (' + areaMeshCalculadaM2.toFixed(1) + ' m²)', showConfirmButton: false, timer: 2000
-            });
+            if (qtPlacas > 0) {
+                Swal.fire({
+                    toast: true, position: 'top-end', icon: 'success',
+                    title: 'Placas Simuladas! ' + qtPlacas + ' módulos (' + areaMeshCalculadaM2.toFixed(1) + ' m²)', showConfirmButton: false, timer: 2500
+                });
+            } else {
+                Swal.fire('Nenhuma placa coube', 'A área marcada é pequena para o módulo + espaçamento interno atuais. Aumente a área, reduza o "Espaçamento Interno" ou gire o módulo (botão Vertical/Horizontal).', 'info');
+            }
             
             calcularMediaSombreamentoDiaria();
         }
@@ -1722,6 +1730,7 @@
         function renderPlacasIndividuaisEspaciais(points3D, normalOriginal) {
             if(groupPlacas3D) scene.remove(groupPlacas3D);
             groupPlacas3D = new THREE.Group();
+            ultimoPoligonoPlacas = { points: points3D, normal: normalOriginal.clone() };
 
             let center = new THREE.Vector3();
             let numPoints = points3D.length - 1; 
@@ -1733,8 +1742,23 @@
             let normal = normalOriginal.clone();
             if (normal.y < 0) normal.negate(); 
 
-            let up = Math.abs(normal.y) > 0.99 ? new THREE.Vector3(1,0,0) : new THREE.Vector3(0,1,0);
-            let planeX = new THREE.Vector3().crossVectors(up, normal).normalize();
+            // Eixos do plano do telhado:
+            // - telhado inclinado: X = beiral (horizontal), Y = sentido da água
+            // - laje plana: X = maior aresta do polígono (como o PVsol alinha ao telhado)
+            let planeX;
+            if (Math.abs(normal.y) > 0.99) {
+                planeX = new THREE.Vector3(1, 0, 0);
+                let maiorAresta = -1;
+                for (let i = 0; i < numPoints; i++) {
+                    let e = new THREE.Vector3().subVectors(points3D[i + 1], points3D[i]);
+                    e.addScaledVector(normal, -e.dot(normal)); // projeta no plano
+                    let len = e.length();
+                    if (len > maiorAresta) { maiorAresta = len; planeX = e.clone(); }
+                }
+                planeX.normalize();
+            } else {
+                planeX = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), normal).normalize();
+            }
             let planeY = new THREE.Vector3().crossVectors(normal, planeX).normalize();
 
             let poly2D = [];
@@ -1753,39 +1777,85 @@
 
             let pL = parseFloat(document.getElementById('mod_l').value) || 2.28;
             let pW = parseFloat(document.getElementById('mod_w').value) || 1.13;
-            let spc = parseFloat(document.getElementById('espacamento').value) || 0.05;
+            let spc = parseFloat(document.getElementById('espacamento').value);
+            if (!Number.isFinite(spc) || spc < 0) spc = 0.05;
 
-            const panelGeo = new THREE.BoxGeometry(pW, pL, 0.05);
+            // Vertical (retrato): lado maior ao longo da inclinação (Y). Horizontal: girado 90°.
+            const dimX = orientacaoPaisagem ? pL : pW;
+            const dimY = orientacaoPaisagem ? pW : pL;
+
+            // ALTURA DO ARRAY: a malha fotogramétrica é rugosa e o plano médio dos pontos
+            // cortava a superfície, deixando as placas ENTERRADAS. Mede-se a altura real da
+            // malha dentro do polígono (percentil 98, ignora ruído) e eleva-se o conjunto acima dela.
+            let alturaBase = 0;
+            if (meshObject) {
+                const alturas = [];
+                meshObject.updateMatrixWorld(true);
+                meshObject.traverse((child) => {
+                    if (!child.isMesh || !child.geometry || !child.geometry.attributes.position) return;
+                    const pos = child.geometry.attributes.position;
+                    const m = child.matrixWorld.elements;
+                    for (let i = 0; i < pos.count; i++) {
+                        const lx = pos.getX(i), ly = pos.getY(i), lz = pos.getZ(i);
+                        const dx = m[0]*lx + m[4]*ly + m[8]*lz  + m[12] - center.x;
+                        const dy = m[1]*lx + m[5]*ly + m[9]*lz  + m[13] - center.y;
+                        const dz = m[2]*lx + m[6]*ly + m[10]*lz + m[14] - center.z;
+                        const u = dx*planeX.x + dy*planeX.y + dz*planeX.z;
+                        if (u < minX || u > maxX) continue;
+                        const v = dx*planeY.x + dy*planeY.y + dz*planeY.z;
+                        if (v < minY || v > maxY) continue;
+                        const h = dx*normal.x + dy*normal.y + dz*normal.z;
+                        if (h > 1.5 || h < -1.5) continue; // ignora árvores/paredes fora do telhado
+                        if (!pointInPolygon([u, v], poly2D)) continue;
+                        alturas.push(h);
+                    }
+                });
+                if (alturas.length > 0) {
+                    alturas.sort((a, b) => a - b);
+                    alturaBase = alturas[Math.min(alturas.length - 1, Math.floor(alturas.length * 0.98))];
+                }
+            }
+            const zPainel = Math.max(alturaBase, 0) + 0.12;
+
+            const panelGeo = new THREE.BoxGeometry(dimX, dimY, 0.05);
             const matComSol = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.1, metalness: 0.8 });
             const matComSombra = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.1, metalness: 0.8 });
 
-            for(let x = minX + pW/2; x < maxX; x += (pW + spc)) {
-                for(let y = minY + pL/2; y < maxY; y += (pL + spc)) {
-                    
-                    let corners = [
-                        [x, y], [x - pW/2, y - pL/2], [x + pW/2, y - pL/2], 
-                        [x - pW/2, y + pL/2], [x + pW/2, y + pL/2]
-                    ];
-                    
-                    let allInside = true;
-                    for(let c of corners) {
-                        if(!pointInPolygon(c, poly2D)) {
-                            allInside = false; break;
+            const cabe = (x, y) => {
+                const corners = [
+                    [x, y], [x - dimX/2, y - dimY/2], [x + dimX/2, y - dimY/2],
+                    [x - dimX/2, y + dimY/2], [x + dimX/2, y + dimY/2]
+                ];
+                for (let c of corners) if (!pointInPolygon(c, poly2D)) return false;
+                return true;
+            };
+
+            // Testa 3x3 deslocamentos da grade e fica com o que acomoda mais módulos
+            // (antes a grade ancorava só no canto da caixa e podia não encaixar nenhum).
+            const passoX = dimX + spc, passoY = dimY + spc;
+            let melhor = [];
+            for (let ox = 0; ox < 3; ox++) {
+                for (let oy = 0; oy < 3; oy++) {
+                    const x0 = minX + dimX/2 + (passoX * ox) / 3;
+                    const y0 = minY + dimY/2 + (passoY * oy) / 3;
+                    const lista = [];
+                    for (let x = x0; x - dimX/2 <= maxX; x += passoX) {
+                        for (let y = y0; y - dimY/2 <= maxY; y += passoY) {
+                            if (cabe(x, y)) lista.push([x, y]);
                         }
                     }
-
-                    if(allInside) {
-                        let mesh = new THREE.Mesh(panelGeo, matComSol);
-                        mesh.castShadow = true;
-                        mesh.receiveShadow = true;
-                        
-                        mesh.position.set(x, y, 0.1); 
-                        mesh.userData = { matSol: matComSol, matSombra: matComSombra };
-
-                        groupPlacas3D.add(mesh);
-                    }
+                    if (lista.length > melhor.length) melhor = lista;
                 }
             }
+
+            melhor.forEach(([x, y]) => {
+                let mesh = new THREE.Mesh(panelGeo, matComSol);
+                mesh.castShadow = true;
+                mesh.receiveShadow = true;
+                mesh.position.set(x, y, zPainel);
+                mesh.userData = { matSol: matComSol, matSombra: matComSombra };
+                groupPlacas3D.add(mesh);
+            });
 
             groupPlacas3D.position.copy(center);
             let mat = new THREE.Matrix4();
@@ -1793,7 +1863,25 @@
             groupPlacas3D.quaternion.setFromRotationMatrix(mat); 
 
             scene.add(groupPlacas3D);
+            return groupPlacas3D.children.length;
         }
+
+        // Alterna Vertical (retrato) ⇄ Horizontal (paisagem) — gira os módulos 90°, como no PVsol
+        function alternarOrientacaoPlacas() {
+            orientacaoPaisagem = !orientacaoPaisagem;
+            const btn = document.getElementById('btnOrientacaoPlacas');
+            if (btn) btn.innerText = orientacaoPaisagem ? '⟳ Horizontal' : '⟳ Vertical';
+
+            if (!ultimoPoligonoPlacas) return; // ainda não renderizou: só guarda a preferência
+            const qt = renderPlacasIndividuaisEspaciais(ultimoPoligonoPlacas.points, ultimoPoligonoPlacas.normal);
+            calcularMediaSombreamentoDiaria();
+            Swal.fire({
+                toast: true, position: 'top-end', icon: qt > 0 ? 'success' : 'warning',
+                title: (orientacaoPaisagem ? 'Horizontal: ' : 'Vertical: ') + qt + ' módulos',
+                showConfirmButton: false, timer: 1800
+            });
+        }
+
 
         function avaliarSombreamentoInstantaneo() {
             if (!groupPlacas3D || groupPlacas3D.children.length === 0 || !meshObject || !dirLight) return 0;
