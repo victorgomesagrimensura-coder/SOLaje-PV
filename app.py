@@ -18,6 +18,8 @@ import pandas as pd
 import numpy as np
 from shapely.geometry import box, Polygon
 from shapely.affinity import rotate
+from shapely.prepared import prep
+from shapely.prepared import prep
 from rasterstats import zonal_stats
 import rasterio
 
@@ -682,6 +684,9 @@ def gerar_modulos_offset(polygon, angle, mod_l, mod_w, espacamento, offset_steps
     rotated_poly = rotate(polygon, -angle, origin='centroid', use_radians=False)
     bounds = rotated_poly.bounds
     melhor = []
+    # Prepara a geometria uma única vez: as centenas/milhares de testes
+    # de encaixe por telhado passam a reutilizar o índice espacial.
+    rotated_poly_prepared = prep(rotated_poly)
 
     x_offsets = np.linspace(0, mod_l + espacamento, offset_steps)
     y_offsets = np.linspace(0, mod_w + espacamento, offset_steps)
@@ -694,7 +699,7 @@ def gerar_modulos_offset(polygon, angle, mod_l, mod_w, espacamento, offset_steps
                 y = bounds[1] + dy
                 while y + mod_w <= bounds[3] + 1e-6:
                     r = box(x, y, x + mod_l, y + mod_w)
-                    if rotated_poly.contains(r):
+                    if rotated_poly_prepared.contains(r):
                         modulos.append(r)
                     y += mod_w + espacamento
                 x += mod_l + espacamento
@@ -776,8 +781,9 @@ def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, poten
     todos_modulos = []
     resultados = []
 
-    for idx, row in telhados.iterrows():
-        pol = row.geometry.buffer(-recuo)
+    # Evita criar uma nova geometria para cada telhado quando o recuo é zero.
+    for idx, geometria in enumerate(telhados.geometry):
+        pol = geometria if recuo == 0 and geometria.is_valid else geometria.buffer(-recuo)
         if pol.is_empty or not pol.is_valid:
             resultados.append({"idx": idx, "num_modulos": 0, "pot_kWp": 0})
             continue
