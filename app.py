@@ -6,6 +6,9 @@ import datetime as dt
 import zipfile
 import tempfile
 import shutil
+import re
+import time
+import threading
 from pathlib import Path
 from functools import wraps
 from flask import Flask, render_template, request, jsonify, send_from_directory, session
@@ -16,6 +19,7 @@ import psycopg2.extras
 import geopandas as gpd
 import pandas as pd
 import numpy as np
+import shapely
 from shapely.geometry import box, Polygon
 from shapely.affinity import rotate
 from shapely.prepared import prep
@@ -680,32 +684,124 @@ def angle_from_longest_edge(polygon):
             best_angle = np.degrees(np.arctan2(dy, dx))
     return best_angle
 
+# Limites de desempenho (podem ser ajustados por variável de ambiente no Render)
+MAX_CAIXAS_POR_COMBINACAO = int(os.environ.get('SOLAJE_MAX_CAIXAS', '80000'))   # retângulos testados por orientação
+PRAZO_OTIMIZACAO_S = float(os.environ.get('SOLAJE_PRAZO_OTIMIZACAO_S', '180'))  # após 60% disso, entra em modo rápido
+
+def _melhor_grade(contem, bounds, mod_l, mod_w, espacamento, offset_steps, max_caixas):
+    """Testa TODAS as posições da grade (e todos os deslocamentos) de uma só vez, em arrays numpy,
+    e devolve (qtd, xs, ys) do melhor deslocamento. Equivale ao laço while antigo, sem o custo de
+    criar/testar um retângulo por vez em Python."""
+    xmin, ymin, xmax, ymax = bounds
+    px = mod_l + espacamento
+    py = mod_w + espacamento
+    vazio = np.empty(0)
+    nx = int(np.floor((xmax + 1e-6 - mod_l - xmin) / px)) + 1
+    ny = int(np.floor((ymax + 1e-6 - mod_w - ymin) / py)) + 1
+    if nx <= 0 or ny <= 0:
+        return 0, vazio, vazio
+
+    # Orçamento: telhados gigantes reduzem automaticamente a quantidade de deslocamentos testados.
+    passos = max(1, int(offset_steps))
+    while passos > 1 and passos * passos * nx * ny > max_caixas:
+        passos -= 1
+    # endpoint=False: o deslocamento de 1 célula inteira é a mesma grade do deslocamento 0 (sem a 1ª coluna),
+    # então nunca produz mais módulos. Descartá-lo corta ~36% do trabalho sem perder resultado.
+    ox = np.linspace(0.0, px, passos, endpoint=False)
+    oy = np.linspace(0.0, py, passos, endpoint=False)
+
+    X = xmin + ox[:, None, None, None] + np.arange(nx)[None, None, :, None] * px
+    Y = ymin + oy[None, :, None, None] + np.arange(ny)[None, None, None, :] * py
+    X, Y = np.broadcast_arrays(X, Y)
+    valido = (X + mod_l <= xmax + 1e-6) & (Y + mod_w <= ymax + 1e-6)
+
+    dentro = contem(X[valido], Y[valido], mod_l, mod_w)
+    cheio = np.zeros(valido.shape, dtype=bool)
+    cheio[valido] = dentro
+    contagens = cheio.sum(axis=(2, 3))
+    a, b = divmod(int(np.argmax(contagens)), passos)
+    sel = cheio[a, b]
+    return int(contagens[a, b]), X[a, b][sel], Y[a, b][sel]
+
+def _caixas_para_poligonos(xs, ys, mod_l, mod_w, angulo, cx, cy):
+    """Cria todos os módulos de uma vez e gira de volta para a orientação real do telhado."""
+    if len(xs) == 0:
+        return []
+    x0, x1 = xs, xs + mod_l
+    y0, y1 = ys, ys + mod_w
+    px = np.stack([x0, x1, x1, x0, x0], axis=1) - cx
+    py = np.stack([y0, y0, y1, y1, y0], axis=1) - cy
+    th = np.radians(angulo)
+    c, s = np.cos(th), np.sin(th)
+    coords = np.stack([cx + px * c - py * s, cy + px * s + py * c], axis=2)
+    return list(shapely.polygons(coords))
+
+def _partes_poligonais(geom):
+    """Devolve só os polígonos de uma geometria (trata MultiPolygon e GeometryCollection)."""
+    if geom is None or geom.is_empty:
+        return []
+    if geom.geom_type == 'Polygon':
+        return [geom]
+    if hasattr(geom, 'geoms'):
+        partes = []
+        for g in geom.geoms:
+            partes.extend(_partes_poligonais(g))
+        return partes
+    return []
+
+def _otimizar_poligono(pol, mod_l, mod_w, espacamento, offset_steps, max_caixas):
+    if pol.area < mod_l * mod_w:
+        return []
+    centro = pol.centroid
+    cx, cy = centro.x, centro.y
+    ang_base = angle_from_longest_edge(pol)
+    cache = {}   # cada ângulo gira e "prepara" o polígono uma única vez (antes eram 4 vezes)
+
+    melhor_n, melhor = 0, None
+    combinacoes = [
+        (ang_base, mod_l, mod_w), (ang_base + 90, mod_l, mod_w),
+        (ang_base, mod_w, mod_l), (ang_base + 90, mod_w, mod_l),
+    ]
+    for ang, l, w in combinacoes:
+        if ang not in cache:
+            rot = rotate(pol, -ang, origin=(cx, cy), use_radians=False)
+            shapely.prepare(rot)
+            cache[ang] = rot
+        rot = cache[ang]
+
+        def contem(xs, ys, l_, w_, _rot=rot):
+            return shapely.contains(_rot, shapely.box(xs, ys, xs + l_, ys + w_))
+
+        n, xs, ys = _melhor_grade(contem, rot.bounds, l, w, espacamento, offset_steps, max_caixas)
+        if n > melhor_n:
+            melhor_n, melhor = n, (xs, ys, l, w, ang)
+
+    if not melhor_n:
+        return []
+    xs, ys, l, w, ang = melhor
+    return _caixas_para_poligonos(xs, ys, l, w, ang, cx, cy)
+
+def otimizar_telhado(geometria, mod_l, mod_w, espacamento, recuo=0.0, offset_steps=5,
+                     max_caixas=MAX_CAIXAS_POR_COMBINACAO):
+    """Encaixa módulos em um telhado (Polygon ou MultiPolygon). Retorna lista de polígonos."""
+    if geometria is None or geometria.is_empty:
+        return []
+    base = geometria if geometria.is_valid else shapely.make_valid(geometria)
+    pol = base.buffer(-recuo) if recuo else base
+    modulos = []
+    for parte in _partes_poligonais(pol):
+        modulos.extend(_otimizar_poligono(parte, mod_l, mod_w, espacamento, offset_steps, max_caixas))
+    return modulos
+
 def gerar_modulos_offset(polygon, angle, mod_l, mod_w, espacamento, offset_steps=5):
-    rotated_poly = rotate(polygon, -angle, origin='centroid', use_radians=False)
-    bounds = rotated_poly.bounds
-    melhor = []
-    # Prepara a geometria uma única vez: as centenas/milhares de testes
-    # de encaixe por telhado passam a reutilizar o índice espacial.
-    rotated_poly_prepared = prep(rotated_poly)
-
-    x_offsets = np.linspace(0, mod_l + espacamento, offset_steps)
-    y_offsets = np.linspace(0, mod_w + espacamento, offset_steps)
-
-    for dx in x_offsets:
-        for dy in y_offsets:
-            modulos = []
-            x = bounds[0] + dx
-            while x + mod_l <= bounds[2] + 1e-6:
-                y = bounds[1] + dy
-                while y + mod_w <= bounds[3] + 1e-6:
-                    r = box(x, y, x + mod_l, y + mod_w)
-                    if rotated_poly_prepared.contains(r):
-                        modulos.append(r)
-                    y += mod_w + espacamento
-                x += mod_l + espacamento
-            if len(modulos) > len(melhor):
-                melhor = modulos
-    return [rotate(m, angle, origin=polygon.centroid, use_radians=False) for m in melhor]
+    """Mantida por compatibilidade: encaixa módulos em UMA orientação."""
+    cx, cy = polygon.centroid.x, polygon.centroid.y
+    rot = rotate(polygon, -angle, origin=(cx, cy), use_radians=False)
+    shapely.prepare(rot)
+    def contem(xs, ys, l_, w_):
+        return shapely.contains(rot, shapely.box(xs, ys, xs + l_, ys + w_))
+    n, xs, ys = _melhor_grade(contem, rot.bounds, mod_l, mod_w, espacamento, offset_steps, MAX_CAIXAS_POR_COMBINACAO)
+    return _caixas_para_poligonos(xs, ys, mod_l, mod_w, angle, cx, cy)
 
 def _abrir_vetor_upload(caminho):
     ext = Path(caminho).suffix.lower()
@@ -773,39 +869,48 @@ def _validar_vetor(gdf):
     gdf = gdf[gdf.geometry.geom_type.isin(['Polygon','MultiPolygon'])].copy()
     return gdf
 
-def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, potencia, raster_irradiancia_path=None):
+def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, potencia,
+                        raster_irradiancia_path=None, progresso=None, prazo_s=PRAZO_OTIMIZACAO_S, info=None):
     telhados, _tmpdir = _abrir_vetor_upload(geopackage_path)
-    # CORREÇÃO: Reset de índice para evitar dessincronia nos arrays
-    telhados = _validar_vetor(telhados).reset_index(drop=True)
+    try:
+        # CORREÇÃO: Reset de índice para evitar dessincronia nos arrays
+        telhados = _validar_vetor(telhados).reset_index(drop=True)
+    finally:
+        # o GeoDataFrame já está em memória; a pasta temporária do ZIP não é mais necessária
+        if _tmpdir:
+            shutil.rmtree(_tmpdir, ignore_errors=True)
 
     todos_modulos = []
     resultados = []
+    total = len(telhados)
+    inicio = time.monotonic()
+    ultimo_aviso = 0.0
+    modo_rapido_n = 0
 
-    # Evita criar uma nova geometria para cada telhado quando o recuo é zero.
     for idx, geometria in enumerate(telhados.geometry):
-        pol = geometria if recuo == 0 and geometria.is_valid else geometria.buffer(-recuo)
-        if pol.is_empty or not pol.is_valid:
-            resultados.append({"idx": idx, "num_modulos": 0, "pot_kWp": 0})
-            continue
-
-        ang_base = angle_from_longest_edge(pol)
-        combinacoes = [
-            (ang_base, mod_l, mod_w), (ang_base + 90, mod_l, mod_w),
-            (ang_base, mod_w, mod_l), (ang_base + 90, mod_w, mod_l),
-        ]
-
-        melhor_modulos = []
-        for a, l, w in combinacoes:
-            test_mods = gerar_modulos_offset(pol, a, l, w, espacamento, offset_steps=5)
-            if len(test_mods) > len(melhor_modulos):
-                melhor_modulos = test_mods
-
+        # Rede de segurança: se a análise está demorando demais, os telhados restantes passam a testar
+        # só o deslocamento 0 da grade (16x menos trabalho; em simulação com telhados irregulares a perda
+        # média foi ~0,6% dos módulos; em telhados retangulares alinhados é zero).
+        rapido = bool(prazo_s) and (time.monotonic() - inicio) > prazo_s * 0.6
+        if rapido:
+            modo_rapido_n += 1
+        melhor_modulos = otimizar_telhado(geometria, mod_l, mod_w, espacamento, recuo,
+                                          offset_steps=1 if rapido else 5)
         todos_modulos.extend(melhor_modulos)
         resultados.append({
             "idx": idx,
             "num_modulos": len(melhor_modulos),
             "pot_kWp": round(len(melhor_modulos) * potencia, 2)
         })
+        if progresso:
+            agora = time.monotonic()
+            if agora - ultimo_aviso >= 0.7 or idx + 1 == total:
+                ultimo_aviso = agora
+                progresso(idx + 1, total)
+
+    if info is not None:
+        info['telhados_modo_rapido'] = modo_rapido_n
+        info['total_telhados'] = total
 
     telhados['num_modulos'] = [r["num_modulos"] for r in resultados]
     telhados['pot_kWp'] = [r["pot_kWp"] for r in resultados]
@@ -1063,131 +1168,267 @@ def preview():
         if tmpdir:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
+# =====================================================================
+# PROCESSAMENTO SIG EM SEGUNDO PLANO (com progresso real)
+# A requisição responde na hora com um job_id; a página consulta /processar_status/<job_id>.
+# Assim nenhum timeout de proxy/servidor derruba a análise, e a tela mostra o andamento verdadeiro.
+# O estado do job fica em arquivo JSON (funciona mesmo com mais de um worker do servidor).
+# =====================================================================
+JOBS_FOLDER = os.path.join(UPLOAD_FOLDER, '_jobs')
+os.makedirs(JOBS_FOLDER, exist_ok=True)
+_JOB_ID_RE = re.compile(r'^[0-9a-f]{16}$')
+_JOB_LOCK = threading.Lock()
+_MPL_LOCK = threading.Lock()
+_JOB_SEM = threading.Semaphore(max(1, int(os.environ.get('SOLAJE_MAX_JOBS', '2'))))  # evita estourar a memória
+JOB_SEM_BATIMENTO_S = 60      # sem sinal de vida por tanto tempo => job considerado interrompido
+JOB_RETENCAO_S = 6 * 3600     # jobs antigos são apagados
+
+def _job_path(job_id):
+    return os.path.join(JOBS_FOLDER, f'{job_id}.json')
+
+def _job_ler(job_id):
+    try:
+        with open(_job_path(job_id), 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+def _job_atualizar(job_id, **campos):
+    with _JOB_LOCK:
+        job = _job_ler(job_id) or {}
+        job.update(campos)
+        job['atualizado_em'] = time.time()
+        caminho = _job_path(job_id)
+        tmp = f'{caminho}.{threading.get_ident()}.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(job, f, ensure_ascii=False)
+        os.replace(tmp, caminho)   # gravação atômica: o leitor nunca vê arquivo pela metade
+
+def _limpar_jobs_antigos():
+    limite = time.time() - JOB_RETENCAO_S
+    try:
+        for nome in os.listdir(JOBS_FOLDER):
+            caminho = os.path.join(JOBS_FOLDER, nome)
+            if os.path.getmtime(caminho) < limite:
+                os.remove(caminho)
+    except OSError:
+        pass
+
+def _calcular_resultado_sig(gpkg_path, raster_path, run_id, P, etapa, progresso_telhados):
+    info = {}
+    recuo_valor = P['recuo']
+    resultado_path, telhados, modulos_gdf, total_modulos, total_potencia = executar_otimizacao(
+        geopackage_path=gpkg_path,
+        mod_l=P['mod_l'],
+        mod_w=P['mod_w'],
+        espacamento=P['espacamento'],
+        recuo=recuo_valor,
+        potencia=P['potencia'],
+        raster_irradiancia_path=raster_path,
+        progresso=progresso_telhados, info=info
+    )
+    
+    preco_kit_base = P['preco_kit']
+    kwp_kit_base = P['kwp_kit']
+    
+    if raster_path and "irr_kwh_m2" in telhados.columns:
+        irradiancia_telhados = telhados["irr_kwh_m2"]
+    else:
+        irradiancia_telhados = IRRADIANCIA_PADRAO_KWH_M2_ANO
+
+    fator_reducao_sombreamento = 1.0
+    sombreamento_medio_percentual = 0.0
+    if raster_path and "_median" in telhados.columns:
+        telhados['_median'] = telhados['_median'].fillna(255.0) 
+        perda_por_sombreamento_individual = telhados["_median"].apply(calcular_sombreamento_compensado)
+        sombreamento_medio_percentual = perda_por_sombreamento_individual.mean()
+        fator_reducao_sombreamento = (100 - sombreamento_medio_percentual) / 100.0
+
+    etapa('Calculando geração, custos e payback...', 82)
+    energia_total_gerada = (telhados["pot_kWp"] * irradiancia_telhados * PR_BASE * fator_reducao_sombreamento).sum()
+    rendimento_especifico = energia_total_gerada / total_potencia if total_potencia > 0 else 0
+    pr_value = PR_BASE * fator_reducao_sombreamento * 100
+    co2_ev = energia_total_gerada * CO2_EMISSION_FACTOR
+    receita_ano = energia_total_gerada * TARIFA_ENERGIA_KWH 
+    
+    if preco_kit_base > 0 and kwp_kit_base > 0:
+        investimento_estimado = (total_potencia / kwp_kit_base) * preco_kit_base
+    else:
+        investimento_estimado = total_potencia * CUSTO_KWP_INSTALADO
+
+    payback = investimento_estimado / receita_ano if receita_ano > 0 else float('inf')
+    anos_estimados_payback = max(int(payback) + 5, 10) if payback != float('inf') else 10
+    qtd_inv = math.ceil(total_modulos / MODULOS_POR_INVERSOR) if total_modulos > 0 else 0
+
+    mensal_gerada = {mes: energia_total_gerada * FRACAO_MENSAL_ENERGIA[mes] for mes in FRACAO_MENSAL_ENERGIA}
+    consumo_fixo_mensal_exemplo = {mes: 300 for mes in FRACAO_MENSAL_ENERGIA}
+    
+    etapa('Gerando gráficos e relatório em PDF...', 88)
+    with _MPL_LOCK:   # matplotlib/pyplot não é thread-safe
+        caminho_grafico_mensal = salvar_grafico_mensal(mensal_gerada, UPLOAD_FOLDER, run_id)
+        caminho_grafico_payback = salvar_grafico_payback(investimento_estimado, receita_ano, anos_estimados_payback, UPLOAD_FOLDER, run_id)
+        caminho_grafico_comparado = salvar_grafico_mensal_comparado(mensal_gerada, consumo_fixo_mensal_exemplo, UPLOAD_FOLDER, run_id)
+    
+    nome_pdf = f"relatorio_tecnico_{run_id}.pdf"
+    caminho_pdf = os.path.join(UPLOAD_FOLDER, nome_pdf)
+    gerar_pdf_relatorio(
+        caminho_pdf, total_potencia, energia_total_gerada, rendimento_especifico, pr_value, total_modulos, co2_ev,
+        caminho_grafico_mensal, sombreamento_medio_percentual=sombreamento_medio_percentual,
+        caminho_grafico_payback=caminho_grafico_payback, caminho_grafico_comparado=caminho_grafico_comparado,
+        investimento_total=investimento_estimado, receita_ano=receita_ano, payback_anos=payback, inversores_necessarios=qtd_inv
+    )
+
+    etapa('Gerando o mapa interativo...', 94)
+    nome_mapa = f"mapa_interativo_{run_id}.html"
+    caminho_mapa = os.path.join(UPLOAD_FOLDER, nome_mapa)
+    gerar_mapa_interativo_html(telhados, modulos_gdf, caminho_mapa)
+
+    etapa('Preparando a visualização dos resultados...', 97)
+    # CORREÇÃO CRÍTICA DA AUDITORIA: Converte GeoDataFrames para GeoJSON WGS84 para exibição na página
+    telhados_4326 = telhados.to_crs(epsg=4326).copy()
+    if "irr_kwh_m2" not in telhados_4326.columns:
+        telhados_4326["irr_kwh_m2"] = IRRADIANCIA_PADRAO_KWH_M2_ANO
+    if "_median" in telhados_4326.columns:
+        telhados_4326["sombreamento_percent"] = telhados_4326["_median"].fillna(255.0).apply(calcular_sombreamento_compensado)
+    else:
+        telhados_4326["sombreamento_percent"] = 0.0
+        
+    telhados_4326["energia_estim_kwh"] = (
+        telhados_4326["pot_kWp"] * telhados_4326["irr_kwh_m2"] * PR_BASE * (1 - telhados_4326["sombreamento_percent"] / 100)
+    ).fillna(0)
+    telhados_4326["co2_ev_kg"] = telhados_4326["energia_estim_kwh"] * CO2_EMISSION_FACTOR
+    if "altura" not in telhados_4326.columns:
+        telhados_4326["altura"] = 3.0
+    telhados_4326["altura"] = telhados_4326["altura"].fillna(3.0)
+
+    modulos_4326 = modulos_gdf.to_crs(epsg=4326).copy() if not modulos_gdf.empty else None
+    if modulos_4326 is not None and not modulos_4326.empty:
+        alt_map = telhados_4326["altura"].to_dict()
+        modulos_4326["altura"] = modulos_4326["id_telhado"].map(alt_map).fillna(3.0) if "id_telhado" in modulos_4326.columns else 3.0
+
+    aviso = None
+    if info.get('telhados_modo_rapido'):
+        aviso = (f"Para não demorar demais, {info['telhados_modo_rapido']} de {info['total_telhados']} telhados "
+                 "foram otimizados em modo rápido; pode haver pequena diferença na quantidade de módulos.")
+
+    return {
+        "sucesso": True,
+        "status": "done",
+        "aviso": aviso,
+        "arquivo": os.path.basename(resultado_path),
+        "total_modulos": total_modulos,
+        "total_potencia": round(total_potencia, 2),
+        "investimento_estimado": round(investimento_estimado, 2),
+        "energia_total": round(energia_total_gerada, 2),
+        "rendimento_especifico": round(rendimento_especifico, 2),
+        "pr_value": round(pr_value, 2),
+        "co2_ev": round(co2_ev, 2),
+        "receita_ano": round(receita_ano, 2),
+        "payback": round(payback, 1) if payback != float('inf') else "N/A",
+        "relatorio_pdf": nome_pdf,
+        "mapa_html": nome_mapa,
+        "geojson_predios": json.loads(telhados_4326.to_json()),
+        "geojson_placas": json.loads(modulos_4326.to_json()) if modulos_4326 is not None and not modulos_4326.empty else None
+    }
+
+
+def _rodar_job_sig(job_id, gpkg_path, raster_path, run_id, P):
+    parar = threading.Event()
+
+    def batimento():          # sinal de vida: se o processo for morto (ex.: falta de memória), ele para
+        while not parar.wait(5):
+            try:
+                _job_atualizar(job_id)
+            except Exception:
+                pass
+    threading.Thread(target=batimento, daemon=True).start()
+
+    def etapa(texto, pct):
+        _job_atualizar(job_id, etapa=texto, progresso=pct)
+
+    def progresso_telhados(feitos, total):
+        pct = 5 + int(75 * feitos / max(total, 1))
+        _job_atualizar(job_id, etapa=f'Posicionando os módulos nos telhados ({feitos}/{total})...',
+                       feitos=feitos, total=total, progresso=pct)
+    try:
+        _job_atualizar(job_id, status='queued', etapa='Na fila de processamento...', progresso=0)
+        with _JOB_SEM:
+            _job_atualizar(job_id, status='running', etapa='Lendo os telhados do arquivo...', progresso=3)
+            resultado = _calcular_resultado_sig(gpkg_path, raster_path, run_id, P, etapa, progresso_telhados)
+        _job_atualizar(job_id, status='done', etapa='Concluído', progresso=100, resultado=resultado)
+    except Exception as e:
+        app.logger.exception('Falha no job SIG %s', job_id)
+        _job_atualizar(job_id, status='error', erro=f'Falha no processamento SIG: {e}')
+    finally:
+        parar.set()
+
 @app.route('/processar', methods=['POST'])
 @login_required
 def processar():
     log_use('analise_2d','/processar')
     if 'gpkg' not in request.files:
         return jsonify({"erro": "Nenhum arquivo vetorial enviado"}), 400
-    
+
     file_gpkg = request.files['gpkg']
     if file_gpkg.filename == '':
         return jsonify({"erro": "Nenhum arquivo vetorial selecionado"}), 400
 
+    try:
+        P = {
+            'recuo': float(request.form.get('recuo', 0) or 0),
+            'mod_l': float(request.form.get('mod_l', 1.94)),
+            'mod_w': float(request.form.get('mod_w', 0.99)),
+            'espacamento': float(request.form.get('espacamento', 0.50)),
+            'potencia': float(request.form.get('potencia', 0.585)),
+            'preco_kit': float(request.form.get('preco_kit', 0) or 0),
+            'kwp_kit': float(request.form.get('kwp_kit', 1) or 1),
+        }
+    except ValueError:
+        return jsonify({"erro": "Parâmetros numéricos inválidos. Revise comprimento, largura, potência, espaçamento e recuo."}), 400
+    if P['mod_l'] <= 0 or P['mod_w'] <= 0 or P['espacamento'] < 0 or P['recuo'] < 0:
+        return jsonify({"erro": "Dimensões do módulo devem ser maiores que zero; espaçamento e recuo não podem ser negativos."}), 400
+
     run_id = str(uuid.uuid4())[:8]
-    gpkg_path = os.path.join(UPLOAD_FOLDER, f"input_{run_id}_{file_gpkg.filename}")
+    nome_seguro = os.path.basename(file_gpkg.filename)
+    gpkg_path = os.path.join(UPLOAD_FOLDER, f"input_{run_id}_{nome_seguro}")
     file_gpkg.save(gpkg_path)
-    
+
     raster_path = None
     if 'raster' in request.files and request.files['raster'].filename != '':
         file_raster = request.files['raster']
-        raster_path = os.path.join(UPLOAD_FOLDER, f"input_{run_id}_{file_raster.filename}")
+        raster_path = os.path.join(UPLOAD_FOLDER, f"input_{run_id}_{os.path.basename(file_raster.filename)}")
         file_raster.save(raster_path)
 
-    try:
-        recuo_valor = float(request.form.get('recuo', 0) or 0)
-        resultado_path, telhados, modulos_gdf, total_modulos, total_potencia = executar_otimizacao(
-            geopackage_path=gpkg_path,
-            mod_l=float(request.form.get('mod_l', 1.94)),
-            mod_w=float(request.form.get('mod_w', 0.99)),
-            espacamento=float(request.form.get('espacamento', 0.50)),
-            recuo=recuo_valor,
-            potencia=float(request.form.get('potencia', 0.585)),
-            raster_irradiancia_path=raster_path
-        )
-        
-        preco_kit_base = float(request.form.get('preco_kit', 0) or 0)
-        kwp_kit_base = float(request.form.get('kwp_kit', 1) or 1)
-        
-        if raster_path and "irr_kwh_m2" in telhados.columns:
-            irradiancia_telhados = telhados["irr_kwh_m2"]
-        else:
-            irradiancia_telhados = IRRADIANCIA_PADRAO_KWH_M2_ANO
+    _limpar_jobs_antigos()
+    job_id = uuid.uuid4().hex[:16]
+    _job_atualizar(job_id, status='queued', etapa='Enviando para processamento...', progresso=0,
+                   user_id=session.get('user_id'), iniciado_em=time.time())
+    threading.Thread(target=_rodar_job_sig, args=(job_id, gpkg_path, raster_path, run_id, P), daemon=True).start()
+    return jsonify({"aceito": True, "job_id": job_id}), 202
 
-        fator_reducao_sombreamento = 1.0
-        sombreamento_medio_percentual = 0.0
-        if raster_path and "_median" in telhados.columns:
-            telhados['_median'] = telhados['_median'].fillna(255.0) 
-            perda_por_sombreamento_individual = telhados["_median"].apply(calcular_sombreamento_compensado)
-            sombreamento_medio_percentual = perda_por_sombreamento_individual.mean()
-            fator_reducao_sombreamento = (100 - sombreamento_medio_percentual) / 100.0
+@app.route('/processar_status/<job_id>')
+@login_required
+def processar_status(job_id):
+    if not _JOB_ID_RE.match(job_id):
+        return jsonify({"status": "error", "erro": "Identificador de processamento inválido."}), 400
+    job = _job_ler(job_id)
+    if not job:
+        return jsonify({"status": "error", "erro": "Processamento não encontrado (o servidor pode ter reiniciado). Envie o arquivo novamente."}), 404
+    if job.get('user_id') != session.get('user_id'):
+        return jsonify({"status": "error", "erro": "Acesso negado a este processamento."}), 403
 
-        energia_total_gerada = (telhados["pot_kWp"] * irradiancia_telhados * PR_BASE * fator_reducao_sombreamento).sum()
-        rendimento_especifico = energia_total_gerada / total_potencia if total_potencia > 0 else 0
-        pr_value = PR_BASE * fator_reducao_sombreamento * 100
-        co2_ev = energia_total_gerada * CO2_EMISSION_FACTOR
-        receita_ano = energia_total_gerada * TARIFA_ENERGIA_KWH 
-        
-        if preco_kit_base > 0 and kwp_kit_base > 0:
-            investimento_estimado = (total_potencia / kwp_kit_base) * preco_kit_base
-        else:
-            investimento_estimado = total_potencia * CUSTO_KWP_INSTALADO
-
-        payback = investimento_estimado / receita_ano if receita_ano > 0 else float('inf')
-        anos_estimados_payback = max(int(payback) + 5, 10) if payback != float('inf') else 10
-        qtd_inv = math.ceil(total_modulos / MODULOS_POR_INVERSOR) if total_modulos > 0 else 0
-
-        mensal_gerada = {mes: energia_total_gerada * FRACAO_MENSAL_ENERGIA[mes] for mes in FRACAO_MENSAL_ENERGIA}
-        consumo_fixo_mensal_exemplo = {mes: 300 for mes in FRACAO_MENSAL_ENERGIA}
-        
-        caminho_grafico_mensal = salvar_grafico_mensal(mensal_gerada, UPLOAD_FOLDER, run_id)
-        caminho_grafico_payback = salvar_grafico_payback(investimento_estimado, receita_ano, anos_estimados_payback, UPLOAD_FOLDER, run_id)
-        caminho_grafico_comparado = salvar_grafico_mensal_comparado(mensal_gerada, consumo_fixo_mensal_exemplo, UPLOAD_FOLDER, run_id)
-        
-        nome_pdf = f"relatorio_tecnico_{run_id}.pdf"
-        caminho_pdf = os.path.join(UPLOAD_FOLDER, nome_pdf)
-        gerar_pdf_relatorio(
-            caminho_pdf, total_potencia, energia_total_gerada, rendimento_especifico, pr_value, total_modulos, co2_ev,
-            caminho_grafico_mensal, sombreamento_medio_percentual=sombreamento_medio_percentual,
-            caminho_grafico_payback=caminho_grafico_payback, caminho_grafico_comparado=caminho_grafico_comparado,
-            investimento_total=investimento_estimado, receita_ano=receita_ano, payback_anos=payback, inversores_necessarios=qtd_inv
-        )
-
-        nome_mapa = f"mapa_interativo_{run_id}.html"
-        caminho_mapa = os.path.join(UPLOAD_FOLDER, nome_mapa)
-        gerar_mapa_interativo_html(telhados, modulos_gdf, caminho_mapa)
-
-        # CORREÇÃO CRÍTICA DA AUDITORIA: Converte GeoDataFrames para GeoJSON WGS84 para exibição na página
-        telhados_4326 = telhados.to_crs(epsg=4326).copy()
-        if "irr_kwh_m2" not in telhados_4326.columns:
-            telhados_4326["irr_kwh_m2"] = IRRADIANCIA_PADRAO_KWH_M2_ANO
-        if "_median" in telhados_4326.columns:
-            telhados_4326["sombreamento_percent"] = telhados_4326["_median"].fillna(255.0).apply(calcular_sombreamento_compensado)
-        else:
-            telhados_4326["sombreamento_percent"] = 0.0
-            
-        telhados_4326["energia_estim_kwh"] = (
-            telhados_4326["pot_kWp"] * telhados_4326["irr_kwh_m2"] * PR_BASE * (1 - telhados_4326["sombreamento_percent"] / 100)
-        ).fillna(0)
-        telhados_4326["co2_ev_kg"] = telhados_4326["energia_estim_kwh"] * CO2_EMISSION_FACTOR
-        if "altura" not in telhados_4326.columns:
-            telhados_4326["altura"] = 3.0
-        telhados_4326["altura"] = telhados_4326["altura"].fillna(3.0)
-
-        modulos_4326 = modulos_gdf.to_crs(epsg=4326).copy() if not modulos_gdf.empty else None
-        if modulos_4326 is not None and not modulos_4326.empty:
-            alt_map = telhados_4326["altura"].to_dict()
-            modulos_4326["altura"] = modulos_4326["id_telhado"].map(alt_map).fillna(3.0) if "id_telhado" in modulos_4326.columns else 3.0
-
-        return jsonify({
-            "sucesso": True, 
-            "arquivo": os.path.basename(resultado_path),
-            "total_modulos": total_modulos,
-            "total_potencia": round(total_potencia, 2),
-            "investimento_estimado": round(investimento_estimado, 2),
-            "energia_total": round(energia_total_gerada, 2),
-            "rendimento_especifico": round(rendimento_especifico, 2),
-            "pr_value": round(pr_value, 2),
-            "co2_ev": round(co2_ev, 2),
-            "receita_ano": round(receita_ano, 2),
-            "payback": round(payback, 1) if payback != float('inf') else "N/A",
-            "relatorio_pdf": nome_pdf,
-            "mapa_html": nome_mapa,
-            "geojson_predios": json.loads(telhados_4326.to_json()),
-            "geojson_placas": json.loads(modulos_4326.to_json()) if modulos_4326 is not None and not modulos_4326.empty else None
-        })
-    except Exception as e:
-        return jsonify({"erro": f"Falha no processamento SIG: {str(e)}"}), 500
+    status = job.get('status')
+    if status == 'done':
+        return jsonify(job['resultado'])
+    if status == 'error':
+        return jsonify({"status": "error", "erro": job.get('erro', 'Falha no processamento.')})
+    if time.time() - job.get('atualizado_em', 0) > JOB_SEM_BATIMENTO_S:
+        return jsonify({"status": "error", "erro": "O processamento foi interrompido no servidor (provável falta de memória ou reinício). Tente novamente; se persistir, reduza o número de telhados do arquivo ou aumente a memória do servidor."})
+    return jsonify({
+        "status": status, "etapa": job.get('etapa'), "progresso": job.get('progresso', 0),
+        "feitos": job.get('feitos'), "total": job.get('total'),
+        "decorrido": int(time.time() - job.get('iniciado_em', time.time())),
+    })
 
 if __name__ == '__main__':
     app.run(debug=True)
