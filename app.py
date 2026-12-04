@@ -82,7 +82,7 @@ DB_READY = False
 def db_conn():
     if not DATABASE_URL:
         raise RuntimeError('DATABASE_URL não configurada. Adicione a URL do Neon no Render.')
-    return psycopg2.connect(DATABASE_URL, sslmode='require')
+    return psycopg2.connect(DATABASE_URL, sslmode='require', connect_timeout=8)  # sem timeout, um banco fora do ar trava a requisição por minutos
 
 def db_init():
     with db_conn() as conn:
@@ -876,6 +876,9 @@ def _abrir_vetor_upload(caminho):
         raise ValueError('O GeoPackage não possui camadas vetoriais.')
 
     gdf = gpd.read_file(caminho)
+    # GeoJSON (RFC 7946) sem CRS declarado é sempre WGS84
+    if ext in ('.geojson', '.json') and gdf.crs is None:
+        gdf = gdf.set_crs(epsg=4326)
     return gdf, None
 
 def _validar_vetor(gdf):
@@ -883,11 +886,15 @@ def _validar_vetor(gdf):
         raise ValueError('O arquivo vetorial não possui feições.')
     if gdf.crs is None:
         raise ValueError('O arquivo vetorial não possui sistema de referência (CRS). Defina o CRS no QGIS antes de exportar.')
-    if not gdf.crs.is_projected:
-        raise ValueError(f'O arquivo vetorial está em {gdf.crs}. Para o cálculo de áreas e módulos, exporte em um CRS projetado métrico, como SIRGAS 2000 / UTM.')
     gdf = gdf[gdf.geometry.notna() & ~gdf.geometry.is_empty].copy()
     if gdf.empty:
         raise ValueError('O arquivo vetorial não possui geometrias válidas.')
+    if not gdf.crs.is_projected:
+        # GeoJSON costuma vir em graus (WGS84): reprojeta sozinho para a zona UTM correta (métrica)
+        try:
+            gdf = gdf.to_crs(gdf.estimate_utm_crs())
+        except Exception:
+            raise ValueError(f'O arquivo vetorial está em {gdf.crs}. Para o cálculo de áreas e módulos, exporte em um CRS projetado métrico, como SIRGAS 2000 / UTM.')
     tipos = set(gdf.geometry.geom_type.dropna().tolist())
     if not tipos.intersection({'Polygon', 'MultiPolygon'}):
         raise ValueError('A camada selecionada não contém polígonos de telhado. No GeoPackage, selecione/exporte a camada de telhados em Polygon/MultiPolygon.')
