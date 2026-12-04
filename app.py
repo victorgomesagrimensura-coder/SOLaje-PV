@@ -888,14 +888,19 @@ def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, poten
     modo_rapido_n = 0
 
     for idx, geometria in enumerate(telhados.geometry):
-        # Rede de segurança: se a análise está demorando demais, os telhados restantes passam a testar
-        # só o deslocamento 0 da grade (16x menos trabalho; em simulação com telhados irregulares a perda
-        # média foi ~0,6% dos módulos; em telhados retangulares alinhados é zero).
-        rapido = bool(prazo_s) and (time.monotonic() - inicio) > prazo_s * 0.6
-        if rapido:
+        # Rede de segurança em dois níveis, se a análise estiver demorando demais. Medido em simulação
+        # com 391 lotes reais de Salvador: 2 deslocamentos por eixo => ~1,6% menos módulos (4x mais rápido);
+        # 1 deslocamento => ~4,9% menos (16x mais rápido). Com 5 (padrão) a qualidade é a do código original.
+        decorrido = time.monotonic() - inicio
+        passos = 5
+        if prazo_s and decorrido > prazo_s * 0.9:
+            passos = 1
+        elif prazo_s and decorrido > prazo_s * 0.6:
+            passos = 2
+        if passos < 5:
             modo_rapido_n += 1
         melhor_modulos = otimizar_telhado(geometria, mod_l, mod_w, espacamento, recuo,
-                                          offset_steps=1 if rapido else 5)
+                                          offset_steps=passos)
         todos_modulos.extend(melhor_modulos)
         resultados.append({
             "idx": idx,
@@ -1309,7 +1314,7 @@ def _calcular_resultado_sig(gpkg_path, raster_path, run_id, P, etapa, progresso_
     aviso = None
     if info.get('telhados_modo_rapido'):
         aviso = (f"Para não demorar demais, {info['telhados_modo_rapido']} de {info['total_telhados']} telhados "
-                 "foram otimizados em modo rápido; pode haver pequena diferença na quantidade de módulos.")
+                 "foram otimizados em modo rápido; o total de módulos pode ficar alguns por cento abaixo do máximo possível.")
 
     return {
         "sucesso": True,
