@@ -9,6 +9,7 @@ import shutil
 import re
 import time
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from functools import wraps
 from flask import Flask, render_template, request, jsonify, send_from_directory, session
@@ -22,7 +23,6 @@ import numpy as np
 import shapely
 from shapely.geometry import box, Polygon
 from shapely.affinity import rotate
-from shapely.prepared import prep
 from shapely.prepared import prep
 from rasterstats import zonal_stats
 import rasterio
@@ -41,6 +41,31 @@ import folium
 from branca.colormap import LinearColormap
 
 app = Flask(__name__)
+
+# =====================================================================
+# CRONÔMETRO POR ETAPA (diagnóstico de desempenho)
+# Cada fase do processamento grava quanto tempo levou, aparece no log do servidor
+# e volta no JSON final em "tempos_s".
+# =====================================================================
+@contextmanager
+def cronometrar(tempos, nome):
+    ini = time.perf_counter()
+    try:
+        yield
+    finally:
+        dur = time.perf_counter() - ini
+        if tempos is not None:
+            tempos[nome] = round(tempos.get(nome, 0.0) + dur, 3)
+        try:
+            app.logger.warning('[TEMPO] %-28s %8.2f s', nome, dur)
+        except Exception:
+            pass
+
+def _resumo_tempos(tempos):
+    fases = {k: v for k, v in tempos.items() if not k.startswith('_')}
+    total = sum(v for k, v in fases.items() if k != '0_total') or 1.0
+    linhas = [f'  {k:<28} {v:>8.2f} s  {100*v/total:5.1f}%' for k, v in sorted(fases.items()) if k != '0_total']
+    return '\n'.join(linhas)
 app.secret_key = os.environ.get('SECRET_KEY', 'CHANGE-ME-IN-RENDER-SECRET-KEY-12345')
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
@@ -870,11 +895,15 @@ def _validar_vetor(gdf):
     return gdf
 
 def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, potencia,
-                        raster_irradiancia_path=None, progresso=None, prazo_s=PRAZO_OTIMIZACAO_S, info=None):
-    telhados, _tmpdir = _abrir_vetor_upload(geopackage_path)
+                        raster_irradiancia_path=None, progresso=None, prazo_s=PRAZO_OTIMIZACAO_S, info=None, tempos=None):
+    if tempos is None:
+        tempos = {}
+    with cronometrar(tempos, '1_leitura_vetor'):
+        telhados, _tmpdir = _abrir_vetor_upload(geopackage_path)
     try:
         # CORREÇÃO: Reset de índice para evitar dessincronia nos arrays
-        telhados = _validar_vetor(telhados).reset_index(drop=True)
+        with cronometrar(tempos, '2_validacao_vetor'):
+            telhados = _validar_vetor(telhados).reset_index(drop=True)
     finally:
         # o GeoDataFrame já está em memória; a pasta temporária do ZIP não é mais necessária
         if _tmpdir:
@@ -886,6 +915,7 @@ def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, poten
     inicio = time.monotonic()
     ultimo_aviso = 0.0
     modo_rapido_n = 0
+    lentos = []   # (segundos, idx, área m², nº de vértices, módulos)
 
     for idx, geometria in enumerate(telhados.geometry):
         # Rede de segurança em dois níveis, se a análise estiver demorando demais. Medido em simulação
@@ -899,8 +929,17 @@ def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, poten
             passos = 2
         if passos < 5:
             modo_rapido_n += 1
+        _t0 = time.perf_counter()
         melhor_modulos = otimizar_telhado(geometria, mod_l, mod_w, espacamento, recuo,
                                           offset_steps=passos)
+        _dt = time.perf_counter() - _t0
+        if _dt > 0.05:
+            try:
+                lentos.append((round(_dt, 3), idx, round(float(geometria.area), 1),
+                               int(shapely.get_num_coordinates(geometria)), len(melhor_modulos)))
+                lentos = sorted(lentos, reverse=True)[:8]
+            except Exception:
+                pass
         todos_modulos.extend(melhor_modulos)
         resultados.append({
             "idx": idx,
@@ -913,6 +952,14 @@ def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, poten
                 ultimo_aviso = agora
                 progresso(idx + 1, total)
 
+    tempos['3_otimizacao_telhados'] = round(time.monotonic() - inicio, 3)
+    tempos['_telhados_mais_lentos'] = [
+        {'segundos': a, 'idx': b, 'area_m2': c, 'vertices': d, 'modulos': e} for a, b, c, d, e in lentos]
+    app.logger.warning('[TEMPO] %-28s %8.2f s  (%d telhados, modo rápido em %d)',
+                       '3_otimizacao_telhados', tempos['3_otimizacao_telhados'], total, modo_rapido_n)
+    for l in tempos['_telhados_mais_lentos'][:5]:
+        app.logger.warning('[TEMPO]   telhado lento: %s', l)
+
     if info is not None:
         info['telhados_modo_rapido'] = modo_rapido_n
         info['total_telhados'] = total
@@ -921,6 +968,7 @@ def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, poten
     telhados['pot_kWp'] = [r["pot_kWp"] for r in resultados]
 
     if raster_irradiancia_path:
+      with cronometrar(tempos, '4_raster_zonal_stats'):
         with rasterio.open(raster_irradiancia_path) as src:
             if src.crs is None:
                 raise ValueError('O raster TIF não possui CRS georreferenciado.')
@@ -929,7 +977,8 @@ def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, poten
         telhados["irr_kwh_m2"] = [float(s["median"]) if s["median"] is not None else 0.0 for s in stats]
         telhados["_median"] = telhados["irr_kwh_m2"]
 
-    modulos_gdf = gpd.GeoDataFrame(geometry=todos_modulos, crs=telhados.crs)
+    with cronometrar(tempos, '5a_montar_gdf_modulos'):
+        modulos_gdf = gpd.GeoDataFrame(geometry=todos_modulos, crs=telhados.crs)
     telhados['num_modulos'] = telhados['num_modulos'].fillna(0).astype(int)
     
     if len(modulos_gdf) > 0:
@@ -938,9 +987,11 @@ def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, poten
     run_id = str(uuid.uuid4())[:8]
     saida_path = os.path.join(UPLOAD_FOLDER, f"resultado_{run_id}.gpkg")
     
-    telhados.to_file(saida_path, layer="telhados_com_potencial", driver="GPKG")
+    with cronometrar(tempos, '5b_gravar_gpkg_telhados'):
+        telhados.to_file(saida_path, layer="telhados_com_potencial", driver="GPKG")
     if len(modulos_gdf) > 0:
-        modulos_gdf.to_file(saida_path, layer="modulos_encaixados", driver="GPKG")
+        with cronometrar(tempos, '5c_gravar_gpkg_modulos'):
+            modulos_gdf.to_file(saida_path, layer="modulos_encaixados", driver="GPKG")
     
     total_modulos = int(telhados['num_modulos'].sum())
     total_potencia = float(telhados['pot_kWp'].sum())
@@ -1221,6 +1272,8 @@ def _limpar_jobs_antigos():
 
 def _calcular_resultado_sig(gpkg_path, raster_path, run_id, P, etapa, progresso_telhados):
     info = {}
+    tempos = {}
+    _t_total = time.perf_counter()
     recuo_valor = P['recuo']
     resultado_path, telhados, modulos_gdf, total_modulos, total_potencia = executar_otimizacao(
         geopackage_path=gpkg_path,
@@ -1230,7 +1283,7 @@ def _calcular_resultado_sig(gpkg_path, raster_path, run_id, P, etapa, progresso_
         recuo=recuo_valor,
         potencia=P['potencia'],
         raster_irradiancia_path=raster_path,
-        progresso=progresso_telhados, info=info
+        progresso=progresso_telhados, info=info, tempos=tempos
     )
     
     preco_kit_base = P['preco_kit']
@@ -1269,14 +1322,15 @@ def _calcular_resultado_sig(gpkg_path, raster_path, run_id, P, etapa, progresso_
     consumo_fixo_mensal_exemplo = {mes: 300 for mes in FRACAO_MENSAL_ENERGIA}
     
     etapa('Gerando gráficos e relatório em PDF...', 88)
-    with _MPL_LOCK:   # matplotlib/pyplot não é thread-safe
+    with _MPL_LOCK, cronometrar(tempos, '6_graficos_matplotlib'):   # matplotlib/pyplot não é thread-safe
         caminho_grafico_mensal = salvar_grafico_mensal(mensal_gerada, UPLOAD_FOLDER, run_id)
         caminho_grafico_payback = salvar_grafico_payback(investimento_estimado, receita_ano, anos_estimados_payback, UPLOAD_FOLDER, run_id)
         caminho_grafico_comparado = salvar_grafico_mensal_comparado(mensal_gerada, consumo_fixo_mensal_exemplo, UPLOAD_FOLDER, run_id)
     
     nome_pdf = f"relatorio_tecnico_{run_id}.pdf"
     caminho_pdf = os.path.join(UPLOAD_FOLDER, nome_pdf)
-    gerar_pdf_relatorio(
+    with cronometrar(tempos, '7_pdf_reportlab'):
+      gerar_pdf_relatorio(
         caminho_pdf, total_potencia, energia_total_gerada, rendimento_especifico, pr_value, total_modulos, co2_ev,
         caminho_grafico_mensal, sombreamento_medio_percentual=sombreamento_medio_percentual,
         caminho_grafico_payback=caminho_grafico_payback, caminho_grafico_comparado=caminho_grafico_comparado,
@@ -1286,9 +1340,11 @@ def _calcular_resultado_sig(gpkg_path, raster_path, run_id, P, etapa, progresso_
     etapa('Gerando o mapa interativo...', 94)
     nome_mapa = f"mapa_interativo_{run_id}.html"
     caminho_mapa = os.path.join(UPLOAD_FOLDER, nome_mapa)
-    gerar_mapa_interativo_html(telhados, modulos_gdf, caminho_mapa)
+    with cronometrar(tempos, '8_mapa_interativo_html'):
+        gerar_mapa_interativo_html(telhados, modulos_gdf, caminho_mapa)
 
     etapa('Preparando a visualização dos resultados...', 97)
+    _t_geo = time.perf_counter()
     # CORREÇÃO CRÍTICA DA AUDITORIA: Converte GeoDataFrames para GeoJSON WGS84 para exibição na página
     telhados_4326 = telhados.to_crs(epsg=4326).copy()
     if "irr_kwh_m2" not in telhados_4326.columns:
@@ -1311,6 +1367,17 @@ def _calcular_resultado_sig(gpkg_path, raster_path, run_id, P, etapa, progresso_
         alt_map = telhados_4326["altura"].to_dict()
         modulos_4326["altura"] = modulos_4326["id_telhado"].map(alt_map).fillna(3.0) if "id_telhado" in modulos_4326.columns else 3.0
 
+    geojson_predios = json.loads(telhados_4326.to_json())
+    geojson_placas = json.loads(modulos_4326.to_json()) if modulos_4326 is not None and not modulos_4326.empty else None
+    tempos['9_reproj_e_geojson'] = round(time.perf_counter() - _t_geo, 3)
+    app.logger.warning('[TEMPO] %-28s %8.2f s', '9_reproj_e_geojson', tempos['9_reproj_e_geojson'])
+    try:
+        tempos['_tamanho_geojson_mb'] = round((len(json.dumps(geojson_predios)) + len(json.dumps(geojson_placas or {}))) / 1e6, 2)
+    except Exception:
+        pass
+    tempos['0_total'] = round(time.perf_counter() - _t_total, 3)
+    app.logger.warning('[TEMPO] RESUMO (total %.1f s):\n%s', tempos['0_total'], _resumo_tempos(tempos))
+
     aviso = None
     if info.get('telhados_modo_rapido'):
         aviso = (f"Para não demorar demais, {info['telhados_modo_rapido']} de {info['total_telhados']} telhados "
@@ -1332,8 +1399,9 @@ def _calcular_resultado_sig(gpkg_path, raster_path, run_id, P, etapa, progresso_
         "payback": round(payback, 1) if payback != float('inf') else "N/A",
         "relatorio_pdf": nome_pdf,
         "mapa_html": nome_mapa,
-        "geojson_predios": json.loads(telhados_4326.to_json()),
-        "geojson_placas": json.loads(modulos_4326.to_json()) if modulos_4326 is not None and not modulos_4326.empty else None
+        "tempos_s": tempos,
+        "geojson_predios": geojson_predios,
+        "geojson_placas": geojson_placas
     }
 
 
