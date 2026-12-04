@@ -2179,6 +2179,34 @@
             }
         });
 
+        // ESPERA O PROCESSAMENTO EM SEGUNDO PLANO (consulta o servidor a cada 1,5s)
+        async function aguardarJobSolaje(jobId, aoProgredir) {
+            const limiteMs = 30 * 60 * 1000;
+            const inicio = Date.now();
+            let falhasSeguidas = 0;
+            while (Date.now() - inicio < limiteMs) {
+                await new Promise(r => setTimeout(r, 1500));
+                let dados;
+                try {
+                    const resp = await fetch('/processar_status/' + encodeURIComponent(jobId), { cache: 'no-store' });
+                    dados = JSON.parse(await resp.text());
+                    falhasSeguidas = 0;
+                } catch (e) {
+                    // oscilação de rede: tenta de novo; só desiste após várias falhas seguidas
+                    if (++falhasSeguidas >= 8) {
+                        return { sucesso: false, erro: 'Perdi a conexão com o servidor durante o processamento. Verifique sua internet e tente novamente.' };
+                    }
+                    continue;
+                }
+                if (dados.status === 'done') return dados;
+                if (dados.status === 'error' || dados.erro) {
+                    return { sucesso: false, erro: dados.erro || 'Falha no processamento.' };
+                }
+                if (aoProgredir) aoProgredir(dados);
+            }
+            return { sucesso: false, erro: 'O processamento excedeu o tempo máximo de espera (30 minutos).' };
+        }
+
         // SUBMISSÃO DO FORMULÁRIO PRINCIPAL
         document.getElementById('formOtimizador').addEventListener('submit', async function(e) {
             e.preventDefault();
@@ -2221,6 +2249,8 @@
                 "Finalizando os resultados e visualizações..."
             ];
             let progressStage = 0;
+            let progressoServidor = null;   // texto real vindo do servidor (modo SIG)
+            const progressSpan = progressBox.querySelector('.progress-track span');
             const startedAt = Date.now();
             progressBox.style.display = "block";
             progressText.textContent = progressStages[0];
@@ -2228,6 +2258,7 @@
             const progressTimer = setInterval(() => {
                 const seconds = Math.floor((Date.now() - startedAt) / 1000);
                 elapsedText.textContent = seconds + "s";
+                if (progressoServidor) return;   // não sobrescreve a etapa real
                 const nextStage = Math.min(progressStages.length - 1, Math.floor(seconds / 6));
                 if (nextStage !== progressStage) {
                     progressStage = nextStage;
@@ -2287,11 +2318,28 @@
                     throw new Error(`O servidor respondeu com erro HTTP ${response.status}. Consulte os logs.`);
                 }
 
+                if (data && data.aceito && data.job_id) {
+                    data = await aguardarJobSolaje(data.job_id, (d) => {
+                        let texto = d.etapa || 'Processando...';
+                        if (d.status === 'queued') texto = 'Na fila de processamento...';
+                        progressoServidor = texto;
+                        progressText.textContent = texto;
+                        if (progressSpan && typeof d.progresso === 'number') {
+                            progressSpan.style.animation = 'none';
+                            progressSpan.style.transform = 'none';
+                            progressSpan.style.width = Math.max(4, Math.min(100, d.progresso)) + '%';
+                            progressSpan.style.transition = 'width .6s ease';
+                        }
+                    });
+                    response = { ok: !!(data && data.sucesso), status: 200 };
+                }
+
                 if (response.ok && data.sucesso) {
                     Swal.fire({
                         icon: 'success', title: 'Processamento Finalizado!',
                         text: 'A otimização matemática e os layouts foram concluídos com sucesso.',
-                        confirmButtonColor: '#047857', confirmButtonText: 'Ver Resultados'
+                        confirmButtonColor: '#047857', confirmButtonText: 'Ver Resultados',
+                        footer: data.aviso ? data.aviso : undefined
                     });
 
                     let qtModulos = data.total_modulos;
@@ -2363,6 +2411,7 @@
             } finally {
                 clearInterval(progressTimer);
                 progressBox.style.display = "none";
+                if (progressSpan) { progressSpan.style.animation = ''; progressSpan.style.transform = ''; progressSpan.style.width = ''; progressSpan.style.transition = ''; }
                 btnSubmit.disabled = false;
                 btnText.textContent = "GERAR OTIMIZAÇÃO GRÁTIS";
                 btnSpinner.style.display = "none";
