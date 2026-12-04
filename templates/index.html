@@ -102,8 +102,8 @@
             position: relative;
             min-height: 100vh;
             display: flex;
-            align-items: center;
-            padding-top: 80px;
+            align-items: flex-start;
+            padding-top: 112px;
             background-image: url('https://images.unsplash.com/photo-1613665813446-82a78c468a1d?q=80&w=2058&auto=format&fit=crop');
             background-size: cover;
             background-position: center;
@@ -129,6 +129,44 @@
         .hero-text-block {
             color: white;
             padding-right: 30px;
+        }
+        .hero-content > .row { align-items: flex-start !important; }
+        #heroMeshPreview {
+            display: none;
+            margin-top: 24px;
+            padding: 14px;
+            border: 1px solid rgba(255,255,255,.22);
+            border-radius: 16px;
+            background: rgba(17,24,39,.72);
+            box-shadow: 0 14px 35px rgba(0,0,0,.22);
+            backdrop-filter: blur(8px);
+        }
+        #heroMeshPreview h3 {
+            color: #fff; font-size: 1rem; margin: 0 0 5px;
+        }
+        #heroMeshPreview p {
+            color: #d1d5db; font-size: .82rem; margin: 0 0 10px;
+        }
+        #heroMeshPreview #canvas3d-container {
+            width: 100%; height: 430px; margin: 0;
+        }
+        #heroMeshPreview.visible { display: block; }
+        #optimizationProgress {
+            display:none; margin-top:12px; padding:12px 14px;
+            border:1px solid #fde68a; border-radius:12px;
+            background:#fffbeb; color:#92400e; text-align:left;
+        }
+        #optimizationProgress .progress-track {
+            height:5px; overflow:hidden; border-radius:10px;
+            background:#fde68a; margin-top:9px;
+        }
+        #optimizationProgress .progress-track span {
+            display:block; width:35%; height:100%; border-radius:10px;
+            background:#f59e0b; animation: optimizationFlow 1.35s ease-in-out infinite;
+        }
+        @keyframes optimizationFlow {
+            0% { transform:translateX(-110%); }
+            100% { transform:translateX(310%); }
         }
 
         .hero-badge {
@@ -519,7 +557,10 @@
                 padding-top: 120px;
                 padding-bottom: 60px;
                 height: auto;
+                align-items: flex-start;
             }
+            .hero-content > .row { align-items: flex-start !important; }
+            #heroMeshPreview #canvas3d-container { height: 320px; }
             .hero-text-block {
                 text-align: center;
                 padding-right: 0;
@@ -691,6 +732,10 @@
                             </div>
                         </div>
                     </div>
+                    <div id="heroMeshPreview" aria-live="polite">
+                        <h3>Modelo 3D otimizado</h3>
+                        <p>Visualização da malha fotogramétrica com os módulos fotovoltaicos posicionados sobre o telhado.</p>
+                    </div>
                 </div>
 
                 <div class="col-lg-6 col-md-12" id="calculadora">
@@ -780,7 +825,7 @@
                                     </div>
                                 </div>
 
-                                <div id="canvas3d-container"></div>
+                                <div id="canvas3d-home"><div id="canvas3d-container"></div></div>
 
                                 <div id="mesh-toolbar" class="mesh-toolbar-bottom" style="display: none;">
                                     <button type="button" class="mesh-tool-btn danger" onclick="limparDesenhoMesh3D()">↺ Limpar pontos</button>
@@ -899,6 +944,14 @@
                                             <span class="visually-hidden">Loading...</span>
                                         </div>
                                     </button>
+                                </div>
+                                <div id="optimizationProgress" role="status" aria-live="polite">
+                                    <div class="d-flex align-items-center justify-content-between gap-2">
+                                        <strong id="optimizationProgressText">Preparando a otimização...</strong>
+                                        <small id="optimizationElapsed">0s</small>
+                                    </div>
+                                    <div class="progress-track"><span></span></div>
+                                    <small>O processamento continua em andamento. Não feche esta página.</small>
                                 </div>
                             </div>
 
@@ -1956,7 +2009,42 @@
         }
 
         // CONTROLADOR DE ABAS
+        function restaurarCanvas3DNoEditor() {
+            const canvas = document.getElementById('canvas3d-container');
+            const home = document.getElementById('canvas3d-home');
+            const preview = document.getElementById('heroMeshPreview');
+            if (canvas && home && canvas.parentElement !== home) {
+                home.appendChild(canvas);
+                if (preview) preview.classList.remove('visible');
+                setTimeout(() => {
+                    if (renderer && camera && canvas.clientWidth > 0) {
+                        camera.aspect = canvas.clientWidth / canvas.clientHeight;
+                        camera.updateProjectionMatrix();
+                        renderer.setSize(canvas.clientWidth, canvas.clientHeight);
+                    }
+                }, 180);
+            }
+        }
+
+        function exibirModelo3DNoPainelEsquerdo() {
+            const canvas = document.getElementById('canvas3d-container');
+            const preview = document.getElementById('heroMeshPreview');
+            if (!canvas || !preview || modoAnaliseAtivo !== '3d' || !meshObject) return;
+            preview.appendChild(canvas);
+            preview.classList.add('visible');
+            requestAnimationFrame(() => {
+                const w = canvas.clientWidth || 600;
+                const h = canvas.clientHeight || 430;
+                if (renderer && camera) {
+                    camera.aspect = w / h;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(w, h);
+                }
+            });
+        }
+
         function switchTab(pane) {
+            if (pane === '3d') restaurarCanvas3DNoEditor();
             document.querySelectorAll('.custom-tab').forEach(t => t.classList.remove('active'));
             document.querySelectorAll('.form-pane').forEach(p => p.classList.remove('active'));
 
@@ -2118,9 +2206,34 @@
             }
 
             btnSubmit.disabled = true;
-            btnText.textContent = "PROCESSANDO ENGENHARIA...";
+            btnText.textContent = "OTIMIZAÇÃO EM ANDAMENTO...";
             btnSpinner.style.display = "inline-block";
             resultadoArea.style.display = "none";
+
+            const progressBox = document.getElementById('optimizationProgress');
+            const progressText = document.getElementById('optimizationProgressText');
+            const elapsedText = document.getElementById('optimizationElapsed');
+            const progressStages = [
+                "Preparando os dados espaciais e parâmetros...",
+                "Calculando o posicionamento dos módulos...",
+                "Consolidando potência e estimativa de geração...",
+                "Gerando gráficos e relatório técnico...",
+                "Finalizando os resultados e visualizações..."
+            ];
+            let progressStage = 0;
+            const startedAt = Date.now();
+            progressBox.style.display = "block";
+            progressText.textContent = progressStages[0];
+            elapsedText.textContent = "0s";
+            const progressTimer = setInterval(() => {
+                const seconds = Math.floor((Date.now() - startedAt) / 1000);
+                elapsedText.textContent = seconds + "s";
+                const nextStage = Math.min(progressStages.length - 1, Math.floor(seconds / 6));
+                if (nextStage !== progressStage) {
+                    progressStage = nextStage;
+                    progressText.textContent = progressStages[progressStage];
+                }
+            }, 1000);
 
             try {
                 let response, data;
@@ -2218,6 +2331,10 @@
                     
                     resultadoArea.style.display = "block";
 
+                    if (modoAnaliseAtivo === '3d') {
+                        exibirModelo3DNoPainelEsquerdo();
+                    }
+
                     // CORREÇÃO CRÍTICA DA AUDITORIA: Renderiza as placas e prédios no mapa 3D da página
                     if (data.geojson_placas || data.geojson_predios || data.geojson) {
                         initFinalMap(data.geojson_predios || data.geojson, data.geojson_placas);
@@ -2244,6 +2361,8 @@
                     confirmButtonColor: '#DC2626'
                 });
             } finally {
+                clearInterval(progressTimer);
+                progressBox.style.display = "none";
                 btnSubmit.disabled = false;
                 btnText.textContent = "GERAR OTIMIZAÇÃO GRÁTIS";
                 btnSpinner.style.display = "none";
