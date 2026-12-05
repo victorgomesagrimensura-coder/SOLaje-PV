@@ -1032,6 +1032,27 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
 .sro-actions button.primary{background:#F39D17;color:#fff}.sro-actions button.primary:hover{background:#f6a62d}
 #sroFrame{flex:1;width:100%;border:0;background:#e5e7eb}
 
+/* ---------- LOGIN COMPACTO (cabe em uma tela) ---------- */
+#authScreen{padding:18px}
+.auth-shell{max-width:1000px;border-radius:26px}
+.auth-brand{padding:34px 42px;min-height:0;justify-content:center}
+.auth-brand .eyebrow{margin-bottom:16px;padding:6px 12px}
+.auth-brand h1{font-size:2.15rem;margin-bottom:12px}
+.auth-brand p{font-size:.92rem;line-height:1.55;margin-bottom:8px}
+.auth-feature{margin-top:9px;padding:9px 14px;font-size:.86rem;gap:12px}
+.auth-feature i{width:32px;height:32px;border-radius:9px}.auth-feature svg{width:17px;height:17px}
+.auth-brand .credit{margin-top:16px}
+.auth-card{padding:28px 40px}
+.auth-logo{width:96px;margin:0 auto 6px}
+.auth-card h2{font-size:1.3rem;margin-bottom:4px}
+.auth-card .muted{font-size:.86rem;margin-bottom:16px}
+.auth-field{margin-bottom:11px}
+.auth-field .auth-input{height:44px;font-size:.92rem}
+.auth-btn{height:46px;font-size:.94rem}
+.auth-or{margin:12px 0}
+.auth-foot{margin-top:14px;font-size:.72rem}
+@media(max-height:700px){.auth-brand p{display:none}.auth-logo{width:80px}.auth-feature{padding:7px 12px}}
+
 </style>
 </head>
 <body class="portal-lock">
@@ -1044,7 +1065,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
       <p>Ambiente profissional para planejamento fotovoltaico, análise geoespacial, otimização de módulos, estudos 3D e relatórios técnicos.</p>
       <div class="auth-feature"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></i><span>Projetos privados por usuário</span></div>
       <div class="auth-feature"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M3 7l9 5 9-5"/></svg></i><span>Motor 2D, 3D e desenho livre</span></div>
-      <div class="auth-feature"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></i><span>Relatório técnico profissional com visualização dos módulos</span></div>
+      <div class="auth-feature"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></i><span>Relatório técnico profissional em PDF</span></div>
       <div class="auth-feature"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg></i><span>Dashboard administrativo e estatísticas de uso</span></div>
       <div class="credit credit-dark" title="Desenvolvimento ComMap-TEC"><i class="credit-logo"></i><span>Desenvolvimento<b>ComMap-TEC</b></span></div>
     </div>
