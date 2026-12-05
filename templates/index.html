@@ -810,6 +810,61 @@
 @media (prefers-reduced-motion:reduce){
 #portalDashboard *,#portalDashboard *::before,#portalDashboard *::after{animation:none!important}}
 </style>
+<style id="solaje-v5">
+/* ===== v5: sala de projetos compacta (cabe numa tela, sem rolar) ===== */
+#portalDashboard{box-sizing:border-box;height:100vh;min-height:0;padding:12px 22px;overflow:hidden}
+.portal-wrap{height:100%;display:flex;flex-direction:column;max-width:1500px}
+.portal-top{flex:none;margin-bottom:8px}
+.portal-brand-mark{width:36px;height:36px;border-radius:12px;font-size:17px}
+.portal-brand h2{font-size:1.05rem}.portal-brand small{font-size:.7rem;margin-top:1px}
+.portal-btn{padding:6px 12px;font-size:.76rem;border-radius:10px}
+.portal-banner{flex:none;padding:10px 24px;margin:0 0 8px;border-radius:18px;gap:10px}
+.portal-banner h1{font-size:1.4rem;margin:6px 0}
+.portal-banner p{font-size:.8rem;margin-bottom:8px;max-width:440px}
+.pb-chip{padding:3px 10px;font-size:.66rem}
+.pb-trust{margin-top:8px;gap:6px}.pb-trust span{padding:3px 9px;font-size:.66rem}
+.portal-banner [data-scene]{height:clamp(110px,20vh,180px);display:flex;justify-content:flex-end}
+.portal-banner .scene{height:100%;width:auto;max-width:100%}
+.portal-grid{flex:none;gap:10px;margin-bottom:8px}
+.portal-stat{padding:9px 14px;border-radius:14px}
+.portal-stat .label{font-size:.66rem}
+.portal-stat .value{font-size:1.2rem!important;margin-top:2px}
+.portal-stat .sub{display:none}
+.ps-ico{width:32px;height:32px;border-radius:10px;right:12px;top:10px}.ps-ico svg{width:16px;height:16px}
+.projects-panel{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 14px 12px;border-radius:18px}
+.projects-head{flex:none;margin-bottom:8px}
+.projects-head h3{font-size:1rem}.projects-head p{font-size:.72rem;margin:1px 0 0}
+.project-grid{flex:1;min-height:0;overflow-y:auto;grid-auto-rows:min-content;gap:12px;padding:2px;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
+.pc-art{height:clamp(60px,10vh,92px)}
+.pc-pill{left:8px;top:8px;padding:3px 8px;font-size:.62rem}
+.pc-kw{right:8px;bottom:6px;padding:3px 8px;font-size:.74rem;border-radius:10px}
+.pc-body{padding:8px 12px 10px;gap:4px}
+.pc-body h4{font-size:.9rem}
+.pc-body p{font-size:.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc-open{font-size:.72rem;margin-top:0}
+.project-card.pc-new{min-height:0;padding:10px 14px}
+.pc-new .pc-bpsvg,.pc-new p{display:none}
+.pc-plus{width:36px;height:36px;font-size:22px;margin-bottom:6px}
+.pc-new h4{font-size:.9rem;margin:0 0 4px}
+.howto{flex:none;margin-top:8px}
+.howto-head,.howto-cta{display:none}
+.howto-grid{gap:10px}
+.howto-card{display:flex;align-items:center;gap:10px;text-align:left;padding:7px 12px;border-radius:14px}
+.howto-card .num{display:none}
+.howto-card svg{width:52px;height:38px;margin:0;flex:none}
+.howto-card h4{margin:0;font-size:.8rem}
+.howto-card p{display:none}
+#adminDashboard{position:fixed;left:22px;right:22px;top:56px;bottom:16px;z-index:30;margin:0;overflow:auto}
+@media (max-width:900px){
+ #portalDashboard{height:auto;overflow:visible}.portal-wrap{height:auto}
+ .projects-panel{display:block;flex:none}.project-grid{overflow:visible}
+ .portal-banner [data-scene]{height:auto}.howto-grid{grid-template-columns:1fr}
+}
+@media (max-height:600px){
+ #portalDashboard{height:auto;overflow:visible}.portal-wrap{height:auto}
+ .projects-panel{display:block;flex:none}.project-grid{overflow:visible}
+}
+</style>
 </head>
 <body class="portal-lock">
 
