@@ -686,6 +686,129 @@
 @media (prefers-reduced-motion:reduce){.scene *,.file-upload-text svg{animation:none!important}}
 @media(max-width:900px){.portal-banner{grid-template-columns:1fr;padding:22px}.portal-banner h1{font-size:1.6rem}}
 </style>
+<style id="solaje-v4">
+/* ================= v4: direção das placas, campos customizados e sala de projetos ================= */
+.manual-fields{margin-top:10px;padding:10px;border:1px dashed #86efac;border-radius:10px;background:#fff}
+.manual-fields .mf-title{font-size:.74rem;font-weight:700;color:#047857;margin-bottom:6px}
+.manual-fields label{display:block;font-size:.72rem;font-weight:700;color:#374151;margin-bottom:3px}
+.manual-fields .form-control-custom{padding:9px 6px;font-size:.92rem}
+.orient{margin-top:12px}
+.orient-lbl{display:block;font-size:.76rem;font-weight:700;color:#047857;margin-bottom:6px}
+.orient-lbl small{font-weight:500;color:#6b7280}
+.orient-seg{display:flex;gap:4px;background:#e5e7eb;padding:4px;border-radius:12px}
+.orient-seg button{flex:1;border:0;background:transparent;padding:8px 6px;border-radius:9px;font-size:.78rem;font-weight:700;color:#4b5563;cursor:pointer;transition:background-color .2s ease,color .2s ease,box-shadow .2s ease}
+.orient-seg button:hover{background:rgba(255,255,255,.6)}
+.orient-seg button.on{background:#fff;color:#b45309;box-shadow:0 2px 8px rgba(15,23,42,.14)}
+
+/* ---------- fundo animado ---------- */
+#portalDashboard{position:relative;overflow:hidden;isolation:isolate}
+.portal-wrap{position:relative;z-index:1}
+.pd-bg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.pd-bg .grid{position:absolute;inset:0;background-image:linear-gradient(rgba(4,120,87,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(4,120,87,.07) 1px,transparent 1px);background-size:46px 46px;-webkit-mask-image:linear-gradient(#000 0%,transparent 75%);mask-image:linear-gradient(#000 0%,transparent 75%)}
+.pd-bg .blob{position:absolute;border-radius:50%;will-change:transform}
+.pd-bg .b1{width:620px;height:620px;right:-160px;top:-180px;background:radial-gradient(circle,rgba(245,158,11,.30),transparent 65%);animation:pd-float 16s ease-in-out infinite alternate}
+.pd-bg .b2{width:560px;height:560px;left:-200px;top:140px;background:radial-gradient(circle,rgba(16,185,129,.24),transparent 65%);animation:pd-float 20s ease-in-out infinite alternate-reverse}
+.pd-bg .b3{width:520px;height:520px;right:8%;bottom:-220px;background:radial-gradient(circle,rgba(37,99,235,.16),transparent 65%);animation:pd-float 24s ease-in-out infinite alternate}
+.pd-bg .rays{position:absolute;right:-190px;top:-190px;width:560px;height:560px;opacity:.6;animation:pd-spin 120s linear infinite}
+.pd-bg .cloud{position:absolute;left:0;animation:pd-cloud linear infinite;filter:drop-shadow(0 8px 10px rgba(15,23,42,.07))}
+.pd-bg .city{position:absolute;left:0;right:0;bottom:0;width:100%;height:auto;display:block}
+.pd-bg .dot{position:absolute;bottom:-10px;width:6px;height:6px;border-radius:50%;background:#fbbf24;box-shadow:0 0 12px 3px rgba(251,191,36,.55);opacity:0;animation:pd-dot linear infinite}
+
+/* ---------- topo e banner ---------- */
+.portal-top,.portal-banner,.portal-stat,.projects-panel,.howto{animation:pd-rise .7s cubic-bezier(.2,.7,.2,1) backwards}
+.portal-banner{animation-delay:.08s}
+.portal-stat:nth-child(1){animation-delay:.16s}.portal-stat:nth-child(2){animation-delay:.22s}.portal-stat:nth-child(3){animation-delay:.28s}.portal-stat:nth-child(4){animation-delay:.34s}
+.projects-panel{animation-delay:.4s}.howto{animation-delay:.5s}
+.portal-brand-mark{animation:pd-glow2 3.4s ease-in-out infinite}
+.portal-banner>*{position:relative;z-index:1}
+.portal-banner::before{content:'';position:absolute;right:-80px;top:-120px;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,.28),transparent 65%);animation:pd-pulse 6s ease-in-out infinite;z-index:0}
+.portal-banner::after{content:'';position:absolute;inset:0;z-index:0;background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);background-size:34px 34px;-webkit-mask-image:linear-gradient(90deg,#000,transparent 70%);mask-image:linear-gradient(90deg,#000,transparent 70%)}
+.portal-banner .portal-btn.primary{background:linear-gradient(135deg,#10b981,#047857);border-color:transparent;box-shadow:0 10px 24px rgba(16,185,129,.35);animation:pd-glow 3s ease-in-out infinite}
+.pb-trust{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.pb-trust span{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:50px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:#e2e8f0;font-size:.76rem;font-weight:600}
+
+/* ---------- cartões de estatística ---------- */
+.portal-stat{padding:20px 20px 18px}
+.portal-stat::after{content:'';position:absolute;right:-34px;bottom:-34px;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(245,158,11,.16),transparent 70%)}
+.ps-ico{position:absolute;right:16px;top:16px;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;color:#fff;box-shadow:0 8px 18px rgba(15,23,42,.16);transition:transform .25s ease}
+.ps-ico svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.portal-stat:hover .ps-ico{transform:rotate(-6deg) scale(1.08)}
+.ps-a{background:linear-gradient(135deg,#10b981,#047857)}.ps-b{background:linear-gradient(135deg,#6366f1,#2563eb)}.ps-c{background:linear-gradient(135deg,#fbbf24,#f97316)}.ps-d{background:linear-gradient(135deg,#06b6d4,#0e7490)}
+
+/* ---------- painel de projetos ---------- */
+.projects-panel{position:relative;overflow:hidden}
+.projects-panel::before{content:'';position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,#f59e0b,#10b981,#2563eb)}
+.project-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}
+.project-card.pc{padding:0;display:flex;flex-direction:column;background:#fff;border-radius:20px;animation:pd-rise .6s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:var(--d,0ms)}
+.pc-art{position:relative;height:150px;overflow:hidden;background:#0f172a}
+.pc-art svg{display:block;width:100%;height:100%;transition:transform .6s ease}
+.project-card.pc:hover .pc-art svg{transform:scale(1.07)}
+.pc-pill{position:absolute;left:12px;top:12px;padding:5px 11px;border-radius:50px;font-size:.7rem;font-weight:800;letter-spacing:.3px;color:#fff;box-shadow:0 4px 10px rgba(0,0,0,.22)}
+.pc-pill.ok{background:rgba(5,150,105,.94)}.pc-pill.wait{background:rgba(217,119,6,.94)}
+.pc-kw{position:absolute;right:12px;bottom:10px;padding:5px 11px;border-radius:12px;background:rgba(15,23,42,.74);color:#fff;font-weight:800;font-size:.85rem}
+.pc-body{padding:16px 18px 18px;display:flex;flex-direction:column;gap:8px;flex:1}
+.pc-body h4{margin:0;font-size:1.02rem}
+.pc-body p{margin:0;font-size:.82rem;color:#6b7280;line-height:1.45}
+.pc-bar{height:6px;border-radius:6px;background:#eef2f7;overflow:hidden}
+.pc-bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#f59e0b,#10b981);transform-origin:left;animation:pd-grow 1s ease-out backwards;animation-delay:calc(var(--d,0ms) + .3s)}
+.pc-meta{display:flex;justify-content:space-between;align-items:center;font-size:.74rem;color:#9ca3af}
+.pc-open{margin-top:4px;font-weight:700;font-size:.82rem;color:#047857;display:flex;align-items:center;gap:6px;transition:gap .2s ease}
+.project-card.pc:hover .pc-open{gap:12px}
+.pc-art .pn{animation:pc-glint 3.2s ease-in-out infinite}
+.pc-art .pc-sun{transform-box:fill-box;transform-origin:center;animation:pc-pulse 3s ease-in-out infinite}
+.pc-art .pc-rays{transform-box:fill-box;transform-origin:center;animation:pd-spin 30s linear infinite}
+.pc-art .pc-cl{animation:pc-drift 12s ease-in-out infinite alternate}
+.pc-art .pc-tw{animation:pc-tw 2.6s ease-in-out infinite}.pc-art .d2{animation-delay:.8s}.pc-art .d3{animation-delay:1.6s}
+.project-card.pc-new{display:flex;flex-direction:column;justify-content:center;min-height:300px;overflow:hidden;animation:pd-rise .6s cubic-bezier(.2,.7,.2,1) backwards}
+.pc-new .bp{position:absolute;inset:0;opacity:.6;background-image:linear-gradient(rgba(245,158,11,.15) 1px,transparent 1px),linear-gradient(90deg,rgba(245,158,11,.15) 1px,transparent 1px);background-size:24px 24px}
+.pc-new>*:not(.bp){position:relative}
+.pc-bpsvg{width:100%;max-width:210px;height:auto;margin:0 0 10px}
+.pc-bpsvg .dash{stroke-dasharray:6 5;animation:pd-dash 1.6s linear infinite}
+.pc-plus{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#f59e0b,#f97316);color:#fff;font-size:32px;font-weight:300;margin-bottom:12px;animation:pd-ring 2.4s ease-out infinite;transition:transform .35s ease}
+.project-card.pc-new:hover .pc-plus{transform:rotate(90deg) scale(1.08)}
+.empty-projects{background:#fafafa}
+
+/* ---------- como funciona ---------- */
+.howto{margin-top:24px;position:relative}
+.howto-head{text-align:center;margin-bottom:18px}
+.howto-head h3{margin:0 0 4px}.howto-head p{margin:0;color:#6b7280}
+.howto-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.howto-card{position:relative;overflow:hidden;background:#fff;border:1px solid #e5e7eb;border-radius:20px;padding:22px 20px;text-align:center;box-shadow:0 10px 30px rgba(15,23,42,.05);transition:transform .25s ease,box-shadow .25s ease}
+.howto-card:hover{transform:translateY(-4px);box-shadow:0 18px 38px rgba(15,23,42,.10)}
+.howto-card .num{position:absolute;left:14px;top:12px;width:28px;height:28px;border-radius:50%;background:#fef3c7;color:#b45309;font-weight:800;display:grid;place-items:center;font-size:.85rem}
+.howto-card svg{width:130px;height:96px;margin:4px auto 10px;display:block}
+.howto-card h4{font-size:1rem;margin:0 0 6px}
+.howto-card p{font-size:.84rem;color:#6b7280;margin:0;line-height:1.5}
+.hw-draw{stroke-dasharray:300;animation:hw-draw 4s ease-in-out infinite}
+.hw-pn{animation:pc-glint 3s ease-in-out infinite}
+.hw-bar{transform-box:fill-box;transform-origin:bottom;animation:hw-bar 3.2s ease-in-out infinite}
+.hw-vt{animation:pc-pulse 2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.howto-cta{margin-top:16px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 28px;border-radius:22px;color:#fff;position:relative;overflow:hidden;background:linear-gradient(120deg,#052e2b,#0b3b57 60%,#1e3a8a);box-shadow:0 20px 44px rgba(5,46,43,.25)}
+.howto-cta::before{content:'';position:absolute;right:-60px;top:-90px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,.30),transparent 65%);animation:pd-pulse 6s ease-in-out infinite}
+.howto-cta>*{position:relative}
+.howto-cta h4{margin:0 0 4px;font-size:1.15rem}.howto-cta p{margin:0;color:#cbd5e1;font-size:.88rem}
+
+/* ---------- animações ---------- */
+@keyframes pd-rise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+@keyframes pd-float{to{transform:translate(40px,30px) scale(1.08)}}
+@keyframes pd-spin{to{transform:rotate(360deg)}}
+@keyframes pd-cloud{from{transform:translateX(-30vw)}to{transform:translateX(130vw)}}
+@keyframes pd-dot{0%{transform:translateY(0);opacity:0}15%{opacity:.9}100%{transform:translateY(-70vh);opacity:0}}
+@keyframes pd-pulse{50%{transform:scale(1.12);opacity:.8}}
+@keyframes pd-glow{50%{box-shadow:0 12px 34px rgba(16,185,129,.6)}}
+@keyframes pd-glow2{50%{box-shadow:0 10px 34px rgba(245,158,11,.5)}}
+@keyframes pd-ring{0%{box-shadow:0 0 0 0 rgba(245,158,11,.5)}80%,100%{box-shadow:0 0 0 20px rgba(245,158,11,0)}}
+@keyframes pd-grow{from{transform:scaleX(0)}}
+@keyframes pd-dash{to{stroke-dashoffset:-22}}
+@keyframes pc-glint{50%{fill:#60a5fa}}
+@keyframes pc-pulse{50%{transform:scale(1.15)}}
+@keyframes pc-drift{to{transform:translateX(26px)}}
+@keyframes pc-tw{50%{opacity:.15}}
+@keyframes hw-draw{0%{stroke-dashoffset:300}55%,100%{stroke-dashoffset:0}}
+@keyframes hw-bar{0%{transform:scaleY(.15)}50%,100%{transform:scaleY(1)}}
+@media(max-width:900px){.howto-grid{grid-template-columns:1fr}.howto-cta{flex-direction:column;text-align:center}}
+@media (prefers-reduced-motion:reduce){#portalDashboard *,#portalDashboard *::before,#portalDashboard *::after{animation:none!important}}
+</style>
 </head>
 <body class="portal-lock">
 
@@ -717,6 +840,7 @@
 </div>
 
 <section id="portalDashboard">
+  <div class="pd-bg" id="pdBg" aria-hidden="true"></div>
   <div class="portal-wrap">
     <div class="portal-top">
       <div class="portal-brand"><div class="portal-brand-mark">☀</div><div><h2>SOLaje — PV Online</h2><small id="welcomeUser">Área de trabalho</small></div></div>
@@ -725,17 +849,32 @@
         <button class="portal-btn" onclick="logoutPortal()">Sair</button>
       </div>
     </div>
-    <div class="portal-banner"><div><span class="pb-chip">☀ Energia solar para todos</span><h1>Planeje o telhado, <span>descubra a economia.</span></h1><p>Escolha um projeto ou comece um novo: envie o desenho do telhado, escolha a placa e veja o resultado em poucos passos.</p><button class="portal-btn primary" onclick="novoProjeto()">＋ Começar novo projeto</button></div><div data-scene></div></div>
+    <div class="portal-banner"><div><span class="pb-chip">☀ Energia solar para todos</span><h1>Planeje o telhado, <span>descubra a economia.</span></h1><p>Escolha um projeto ou comece um novo: envie o desenho do telhado, escolha a placa e veja o resultado em poucos passos.</p><button class="portal-btn primary" onclick="novoProjeto()">＋ Começar novo projeto</button><div class="pb-trust"><span>📁 SIG 2D</span><span>🧊 Malha 3D</span><span>✏️ Desenho livre</span><span>📄 Relatório em PDF</span></div></div><div data-scene></div></div>
     <div class="portal-grid">
-      <div class="portal-stat"><div class="label">Projetos</div><div class="value" id="statProjects">0</div><div class="sub">Seus projetos salvos</div></div>
-      <div class="portal-stat"><div class="label">Análises</div><div class="value" id="statAnalyses">0</div><div class="sub">Processamentos realizados</div></div>
-      <div class="portal-stat"><div class="label">Potência</div><div class="value" id="statPower">0</div><div class="sub">kWp em projetos</div></div>
-      <div class="portal-stat"><div class="label">Último acesso</div><div class="value" id="statLast" style="font-size:1.15rem">—</div><div class="sub">atividade da conta</div></div>
+      <div class="portal-stat"><div class="ps-ico ps-a"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div><div class="label">Projetos</div><div class="value" id="statProjects">0</div><div class="sub">Seus projetos salvos</div></div>
+      <div class="portal-stat"><div class="ps-ico ps-b"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div><div class="label">Análises</div><div class="value" id="statAnalyses">0</div><div class="sub">Processamentos realizados</div></div>
+      <div class="portal-stat"><div class="ps-ico ps-c"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div><div class="label">Potência</div><div class="value" id="statPower">0</div><div class="sub">kWp em projetos</div></div>
+      <div class="portal-stat"><div class="ps-ico ps-d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div class="label">Último acesso</div><div class="value" id="statLast" style="font-size:1.15rem">—</div><div class="sub">atividade da conta</div></div>
     </div>
     <div class="projects-panel">
       <div class="projects-head"><div><h3>Meus projetos</h3><p>Crie, retome e organize seus estudos fotovoltaicos.</p></div><button class="portal-btn primary" onclick="novoProjeto()">＋ Novo projeto</button></div>
       <div id="projectGrid" class="project-grid"></div>
     </div>
+    <section class="howto">
+      <div class="howto-head"><h3>Como funciona</h3><p>Do telhado ao resultado em três passos simples.</p></div>
+      <div class="howto-grid">
+        <div class="howto-card"><span class="num">1</span>
+          <svg viewBox="0 0 130 96" aria-hidden="true"><rect x="8" y="8" width="114" height="80" rx="10" fill="#ecfdf5"/><polygon class="hw-draw" points="26,66 40,30 88,24 104,58 70,72" fill="rgba(16,185,129,.18)" stroke="#10b981" stroke-width="3" stroke-linejoin="round"/><g fill="#fff" stroke="#047857" stroke-width="2"><circle class="hw-vt" cx="26" cy="66" r="4"/><circle class="hw-vt" cx="40" cy="30" r="4"/><circle class="hw-vt" cx="88" cy="24" r="4"/><circle class="hw-vt" cx="104" cy="58" r="4"/><circle class="hw-vt" cx="70" cy="72" r="4"/></g></svg>
+          <h4>Desenhe o telhado</h4><p>Envie o arquivo do telhado, carregue um modelo 3D ou desenhe direto no mapa de satélite.</p></div>
+        <div class="howto-card"><span class="num">2</span>
+          <svg viewBox="0 0 130 96" aria-hidden="true"><rect x="8" y="8" width="114" height="80" rx="10" fill="#eff6ff"/><g fill="#2563eb" stroke="#bfdbfe" stroke-width="1.2"><polygon class="hw-pn" points="20,42 50,42 55,26 25,26"/><polygon class="hw-pn" style="animation-delay:.4s" points="54,42 84,42 89,26 59,26"/><polygon class="hw-pn" style="animation-delay:.8s" points="88,42 118,42 123,26 93,26"/><polygon class="hw-pn" style="animation-delay:1.2s" points="14,68 44,68 49,52 19,52"/><polygon class="hw-pn" style="animation-delay:1.6s" points="48,68 78,68 83,52 53,52"/><polygon class="hw-pn" style="animation-delay:2s" points="82,68 112,68 117,52 87,52"/></g></svg>
+          <h4>Escolha a placa</h4><p>Selecione o modelo e a direção (vertical ou horizontal) e veja quantas placas cabem.</p></div>
+        <div class="howto-card"><span class="num">3</span>
+          <svg viewBox="0 0 130 96" aria-hidden="true"><rect x="8" y="8" width="114" height="80" rx="10" fill="#fffbeb"/><circle cx="102" cy="26" r="9" fill="#fbbf24"/><g fill="#10b981"><rect class="hw-bar" x="24" y="52" width="14" height="28" rx="3"/><rect class="hw-bar" style="animation-delay:.2s" x="44" y="42" width="14" height="38" rx="3"/><rect class="hw-bar" style="animation-delay:.4s" x="64" y="32" width="14" height="48" rx="3"/><rect class="hw-bar" style="animation-delay:.6s" x="84" y="24" width="14" height="56" rx="3" fill="#f59e0b"/></g></svg>
+          <h4>Veja a economia</h4><p>Receba geração, retorno do investimento e relatório técnico prontos para apresentar.</p></div>
+      </div>
+      <div class="howto-cta"><div><h4>Pronto para o próximo telhado?</h4><p>Cada projeto fica salvo na sua conta para você retomar quando quiser.</p></div><button class="portal-btn warning" onclick="novoProjeto()">＋ Novo projeto</button></div>
+    </section>
     <div id="adminDashboard"><div class="admin-panel"><h3>Controle da plataforma</h3><p>Visão administrativa de utilização do SOLaje.</p><div class="admin-grid"><div class="admin-kpi"><small>Usuários</small><strong id="admUsers">0</strong></div><div class="admin-kpi"><small>Projetos</small><strong id="admProjects">0</strong></div><div class="admin-kpi"><small>Análises</small><strong id="admAnalyses">0</strong></div><div class="admin-kpi"><small>Função líder</small><strong id="admTopFunction">—</strong></div></div><div class="admin-table"><table><thead><tr><th>Usuário</th><th>Projetos</th><th>Análises</th><th>Último acesso</th></tr></thead><tbody id="admUsersTable"></tbody></table></div></div></div>
   </div>
 </section>
@@ -980,7 +1119,7 @@
                                 
                                 <div class="d-flex justify-content-between align-items-center mt-3">
                                     <div id="draw-info" class="fw-bold text-success" style="font-size: 1.1rem;">Área: 0 m²</div>
-                                    <button type="button" class="btn btn-success btn-sm px-4 py-2 fw-bold" onclick="confirmarDesenhoLivre()">Salvar Polígono</button>
+                                    <div class="d-flex gap-2"><button type="button" class="btn btn-outline-danger btn-sm px-3 py-2 fw-bold" onclick="limparDesenhoLivre()" title="Apaga o polígono e permite desenhar de novo">🗑 Apagar e redesenhar</button><button type="button" class="btn btn-success btn-sm px-4 py-2 fw-bold" onclick="confirmarDesenhoLivre()">Salvar Polígono</button></div>
                                 </div>
 
                                 <div class="text-end mt-4">
@@ -1415,11 +1554,13 @@
                     const mode = drawControl.getMode();
                     if (mode === 'draw_polygon') {
                         e.preventDefault(); 
-                        drawControl.changeMode('simple_select'); 
-                        
+                        drawControl.changeMode('simple_select');
                         const data = drawControl.getAll();
                         if (data.features.length > 0) {
-                            simularPlacasNoDrawMap(data.features[data.features.length - 1]);
+                            const ultimo = data.features[data.features.length - 1];
+                            // seleciona o polígono: assim a lixeira do mapa funciona logo após fechar com o botão direito
+                            try { drawControl.changeMode('simple_select', { featureIds: [ultimo.id] }); } catch (_) {}
+                            simularPlacasNoDrawMap(ultimo);
                         }
                     }
                 });
@@ -1427,68 +1568,46 @@
         }
 
         function simularPlacasNoDrawMap(polygonFeature) {
-            try {
-                const bbox = turf.bbox(polygonFeature);
-                const cellSize = 0.0025;
-                
-                const grid = turf.pointGrid(bbox, cellSize, { units: 'kilometers', mask: polygonFeature });
-                
-                if (grid.features.length === 0) return;
-
-                const paineis = grid.features.map(pt => {
-                    return turf.buffer(pt, 0.001, { units: 'kilometers' });
-                });
-
-                const collection = turf.featureCollection(paineis);
-
-                if (drawMap.getSource('placas-draw-src')) {
-                    drawMap.getSource('placas-draw-src').setData(collection);
-                } else {
-                    drawMap.addSource('placas-draw-src', {
-                        type: 'geojson',
-                        data: collection
-                    });
-
-                    drawMap.addLayer({
-                        'id': 'placas-draw-layer',
-                        'type': 'fill-extrusion',
-                        'source': 'placas-draw-src',
-                        'paint': {
-                            'fill-extrusion-color': '#0284c7', 
-                            'fill-extrusion-height': 1.5,      
-                            'fill-extrusion-base': 1.4,        
-                            'fill-extrusion-opacity': 0.95
-                        }
-                    });
-                }
-            } catch (error) {
-                console.error("Erro na simulação espacial 3D: ", error);
-            }
+            // A prévia agora usa o otimizador real do servidor (as mesmas placas do resultado final)
+            if (drawMap.getLayer('placas-draw-layer')) drawMap.removeLayer('placas-draw-layer');
+            if (drawMap.getSource('placas-draw-src')) drawMap.removeSource('placas-draw-src');
+            if (window.agendarPrevia) window.agendarPrevia();
         }
-
         function updateAreaDraw(e) {
             const data = drawControl.getAll();
             if (data.features.length > 0) {
-                const area = turf.area(data); 
+                const area = turf.area(data);
                 areaLivreCalculadaM2 = area;
                 document.getElementById('draw-info').innerText = "Área: " + area.toFixed(2) + " m²";
-
-                if(e.type !== 'draw.delete') {
-                    simularPlacasNoDrawMap(data.features[data.features.length - 1]);
-                }
+                // se o polígono já estava salvo e foi editado, o salvo acompanha o que está na tela
+                if (geojsonLivreDesenhado) geojsonLivreDesenhado = data;
+                if (e.type !== 'draw.delete') simularPlacasNoDrawMap(data.features[data.features.length - 1]);
+                else if (window.agendarPrevia) window.agendarPrevia();
             } else {
-                areaLivreCalculadaM2 = 0;
-                document.getElementById('draw-info').innerText = "Área: 0 m²";
-                
-                if (drawMap.getLayer('placas-draw-layer')) {
-                    drawMap.removeLayer('placas-draw-layer');
-                    drawMap.removeSource('placas-draw-src');
-                }
-
-                if(e.type !== 'draw.delete') {
-                    drawControl.changeMode('draw_polygon');
-                }
+                limparEstadoDesenhoLivre();
+                if (e.type === 'draw.delete') setTimeout(() => { try { drawControl.changeMode('draw_polygon'); } catch (_) {} }, 0);
+                else drawControl.changeMode('draw_polygon');
             }
+        }
+
+        function limparEstadoDesenhoLivre() {
+            areaLivreCalculadaM2 = 0;
+            geojsonLivreDesenhado = null;
+            const inf = document.getElementById('draw-info');
+            if (inf) inf.innerText = "Área: 0 m²";
+            if (drawMap) {
+                if (drawMap.getLayer('placas-draw-layer')) drawMap.removeLayer('placas-draw-layer');
+                if (drawMap.getSource('placas-draw-src')) drawMap.removeSource('placas-draw-src');
+            }
+            if (window.limparPreviaDraw) window.limparPreviaDraw();
+        }
+
+        // Apaga o polígono (sem precisar selecioná-lo) e já volta ao modo de desenho
+        function limparDesenhoLivre() {
+            if (!drawControl) return;
+            try { drawControl.deleteAll(); } catch (_) {}
+            limparEstadoDesenhoLivre();
+            try { drawControl.changeMode('draw_polygon'); } catch (_) {}
         }
 
         function confirmarDesenhoLivre() {
@@ -2032,6 +2151,7 @@
             orientacaoPaisagem = !orientacaoPaisagem;
             const btn = document.getElementById('btnOrientacaoPlacas');
             if (btn) btn.innerText = orientacaoPaisagem ? '⟳ Horizontal' : '⟳ Vertical';
+            if (window.syncOrient3D) window.syncOrient3D();
 
             if (!ultimoPoligonoPlacas) return; // ainda não renderizou: só guarda a preferência
             const qt = renderPlacasIndividuaisEspaciais(ultimoPoligonoPlacas.points, ultimoPoligonoPlacas.normal);
@@ -2388,6 +2508,7 @@
                 formDataFinal.append('preco_kit', document.getElementById('preco_kit').value);
                 formDataFinal.append('kwp_kit', document.getElementById('kwp_kit').value);
                 formDataFinal.append('tipo_telhado', document.getElementById('tipo_telhado').value);
+                formDataFinal.append('orientacao', window.ORIENT2D || 'auto');
                 
                 if (modoAnaliseAtivo === '3d') {
                     let numPaineisExatos = groupPlacas3D.children.length;
@@ -2681,9 +2802,9 @@ async function logoutPortal() {
 async function carregarDashboard() {
   try {
     const d = await apiJSON('/api/dashboard');
-    document.getElementById('statProjects').textContent = d.stats.projetos;
-    document.getElementById('statAnalyses').textContent = d.stats.analises;
-    document.getElementById('statPower').textContent = Number(d.stats.potencia_kwp || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    contar('statProjects', d.stats.projetos);
+    contar('statAnalyses', d.stats.analises);
+    contar('statPower', Number(d.stats.potencia_kwp || 0), 1);
     document.getElementById('statLast').textContent = d.stats.ultimo_acesso || '—';
     renderProjetos(d.projetos);
   } catch (e) {
@@ -2693,16 +2814,30 @@ async function carregarDashboard() {
 
 function renderProjetos(items) {
   const g = document.getElementById('projectGrid');
-  g.innerHTML = `<div class="project-card new" onclick="novoProjeto()"><div class="icon">＋</div><h4>Novo projeto</h4><p>Comece uma nova análise fotovoltaica usando qualquer um dos modos do sistema.</p><div class="project-meta"><span>2D • 3D • Desenho</span><b>Criar</b></div></div>`;
+  g.innerHTML = '';
+  const novo = document.createElement('div');
+  novo.className = 'project-card new pc-new';
+  novo.style.setProperty('--d', '0ms');
+  novo.onclick = () => novoProjeto();
+  novo.innerHTML = `<div class="bp"></div><svg class="pc-bpsvg" viewBox="0 0 210 74" aria-hidden="true"><g fill="none" stroke="#f59e0b" stroke-width="2" class="dash"><rect x="30" y="34" width="150" height="34"/><line x1="24" y1="34" x2="186" y2="34"/><polygon points="52,30 84,30 88,18 56,18"/><polygon points="92,30 124,30 128,18 96,18"/><polygon points="132,30 164,30 168,18 136,18"/></g></svg><div class="pc-plus">＋</div><h4>Novo projeto</h4><p>Comece uma nova análise fotovoltaica usando qualquer um dos modos do sistema.</p><div class="project-meta"><span>2D • 3D • Desenho</span><b>Criar</b></div>`;
+  g.appendChild(novo);
   if (!items.length) {
-    g.innerHTML += `<div class="empty-projects" style="grid-column:1/-1">Nenhum projeto salvo ainda. Use <b>＋ Novo projeto</b> para iniciar seu primeiro estudo.</div>`;
+    const vazio = document.createElement('div');
+    vazio.className = 'empty-projects';
+    vazio.style.gridColumn = '1/-1';
+    vazio.innerHTML = 'Nenhum projeto salvo ainda. Use <b>＋ Novo projeto</b> para iniciar seu primeiro estudo.';
+    g.appendChild(vazio);
     return;
   }
-  items.forEach(p => {
+  const max = Math.max(0, ...items.map(p => Number(p.total_potencia || 0)));
+  items.forEach((p, i) => {
+    const kwp = Number(p.total_potencia || 0);
+    const pct = max > 0 && kwp > 0 ? Math.max(8, Math.round(kwp / max * 100)) : 0;
     const el = document.createElement('div');
-    el.className = 'project-card';
+    el.className = 'project-card pc';
+    el.style.setProperty('--d', ((i + 1) * 70) + 'ms');
     el.onclick = () => abrirProjeto(p.id);
-    el.innerHTML = `<div class="icon">☀</div><h4>${escapeHtml(p.nome)}</h4><p>${escapeHtml(p.descricao || 'Projeto fotovoltaico')}</p><div class="project-meta"><span>${escapeHtml(p.updated_at || '')}</span><b>${Number(p.total_potencia || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kWp</b></div>`;
+    el.innerHTML = `<div class="pc-art">${window.ilustracaoProjeto ? window.ilustracaoProjeto(p, i) : ''}<span class="pc-pill ${kwp > 0 ? 'ok' : 'wait'}">${kwp > 0 ? '✓ Analisado' : 'Sem análise'}</span><span class="pc-kw">${kwp.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kWp</span></div><div class="pc-body"><h4>${escapeHtml(p.nome)}</h4><p>${escapeHtml(p.descricao || 'Projeto fotovoltaico')}</p><div class="pc-bar"><i style="width:${pct}%"></i></div><div class="pc-meta"><span>🕒 ${escapeHtml(p.updated_at || '')}</span></div><div class="pc-open">Abrir projeto <span>→</span></div></div>`;
     g.appendChild(el);
   });
 }
@@ -2882,6 +3017,44 @@ async function toggleAdminDashboard() {
   const $=id=>document.getElementById(id);
   const ks=$('kit-select'); if(!ks) return;
   const g=id=>parseFloat(($(id)||{}).value)||0;
+  window.ORIENT2D=window.ORIENT2D||'auto';
+  function camposManualHTML(){
+    return '<div class="manual-fields" style="display:none"><div class="mf-title">✍️ Digite as medidas da sua placa</div><div class="row g-2"><div class="col-4"><label>Comp. (m)</label><input type="number" step="0.01" min="0.1" data-for="mod_l" class="form-control-custom text-center"></div><div class="col-4"><label>Largura (m)</label><input type="number" step="0.01" min="0.1" data-for="mod_w" class="form-control-custom text-center"></div><div class="col-4"><label>Pot. (kWp)</label><input type="number" step="0.001" min="0.05" data-for="potencia" class="form-control-custom text-center"></div></div></div>';
+  }
+  function orientHTML(modo){
+    const ops=modo==='3d'?[['vertical','⬍ Vertical'],['horizontal','⬌ Horizontal']]:[['auto','✨ Automática'],['vertical','⬍ Vertical'],['horizontal','⬌ Horizontal']];
+    return '<div class="orient" data-modo="'+modo+'"><span class="orient-lbl">Direção das placas <small>(em relação ao lado maior do telhado)</small></span><div class="orient-seg">'+ops.map(o=>'<button type="button" data-v="'+o[0]+'">'+o[1]+'</button>').join('')+'</div></div>';
+  }
+  function sincManual(){
+    const man=ks.value==='manual';
+    document.querySelectorAll('.manual-fields').forEach(box=>{
+      box.style.display=man?'block':'none';
+      box.querySelectorAll('input[data-for]').forEach(inp=>{ if(document.activeElement!==inp){ const s=$(inp.dataset.for); if(s) inp.value=s.value; } });
+    });
+  }
+  function pintarOrient(){
+    document.querySelectorAll('.orient').forEach(o=>{
+      const v=o.dataset.modo==='3d'?(orientacaoPaisagem?'horizontal':'vertical'):window.ORIENT2D;
+      o.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+    });
+  }
+  window.syncOrient3D=pintarOrient;
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('.orient-seg button'); if(!b) return;
+    const modo=b.closest('.orient').dataset.modo;
+    if(modo==='3d'){ if((b.dataset.v==='horizontal')!==orientacaoPaisagem) alternarOrientacaoPlacas(); else pintarOrient(); }
+    else { window.ORIENT2D=b.dataset.v; pintarOrient(); if(window.agendarPrevia) window.agendarPrevia(); }
+  });
+  let t3d=null;
+  document.addEventListener('input',e=>{
+    const t=e.target; if(!t.matches||!t.matches('.manual-fields input[data-for]')) return;
+    const src=$(t.dataset.for); if(!src) return;
+    src.value=t.value; src.dispatchEvent(new Event('input',{bubbles:true}));
+    document.querySelectorAll('.manual-fields input[data-for="'+t.dataset.for+'"]').forEach(o=>{ if(o!==t) o.value=t.value; });
+    if(modoAnaliseAtivo==='3d'&&typeof ultimoPoligonoPlacas!=='undefined'&&ultimoPoligonoPlacas){
+      clearTimeout(t3d); t3d=setTimeout(()=>{ try{ renderPlacasIndividuaisEspaciais(ultimoPoligonoPlacas.points,ultimoPoligonoPlacas.normal); calcularMediaSombreamentoDiaria(); }catch(_){} },500);
+    }
+  });
 
   // --- placa + desenho em escala (muda ao trocar o modelo ou o espaçamento) ---
   function desenho(){
@@ -2896,18 +3069,19 @@ async function toggleAdminDashboard() {
     document.querySelectorAll('.mviz-host').forEach(h=>h.innerHTML=d);
     document.querySelectorAll('.minfo').forEach(m=>m.textContent=txt);
     const i3=$('modulo3dInfo'); if(i3) i3.textContent='';
+    sincManual(); pintarOrient();
   }
   function criarCaixa(paneId,cloneId){
     const p=$(paneId); if(!p) return;
     const btn=[...p.querySelectorAll('button')].find(b=>(b.getAttribute('onclick')||'').includes("'tec'")); if(!btn) return;
     const box=document.createElement('div'); box.className='modbox';
-    box.innerHTML='<label class="form-label" for="'+cloneId+'">3. Tipo de placa <small class="text-muted fw-normal">(o tamanho muda quantas placas cabem)</small></label><select id="'+cloneId+'" class="form-control-custom kit-clone"></select><div class="mviz-host"></div><small class="minfo"></small>';
+    box.innerHTML='<label class="form-label" for="'+cloneId+'">3. Tipo de placa <small class="text-muted fw-normal">(o tamanho muda quantas placas cabem)</small></label><select id="'+cloneId+'" class="form-control-custom kit-clone"></select>'+camposManualHTML()+'<div class="mviz-host"></div><small class="minfo"></small>'+orientHTML('2d');
     btn.parentElement.parentElement.insertBefore(box,btn.parentElement);
     const sel=box.querySelector('select'); sel.innerHTML=ks.innerHTML; sel.value=ks.value;
     sel.addEventListener('change',function(){ ks.value=this.value; ks.dispatchEvent(new Event('change')); });
   }
   criarCaixa('pane-geo','kit-select-geo'); criarCaixa('pane-draw','kit-select-draw');
-  const b3=$('modulo3dBox'); if(b3){ b3.classList.add('modbox'); const k3=$('kit-select-3d'); if(k3) k3.classList.add('kit-clone'); const hh=document.createElement('div'); hh.className='mviz-host'; const mi=document.createElement('small'); mi.className='minfo'; b3.appendChild(hh); b3.appendChild(mi); }
+  const b3=$('modulo3dBox'); if(b3){ b3.classList.add('modbox'); const k3=$('kit-select-3d'); if(k3) k3.classList.add('kit-clone'); const hh=document.createElement('div'); hh.className='mviz-host'; const mi=document.createElement('small'); mi.className='minfo'; b3.appendChild(hh); b3.appendChild(mi); const kk=$('kit-select-3d'); if(kk) kk.insertAdjacentHTML('afterend',camposManualHTML()); b3.insertAdjacentHTML('beforeend',orientHTML('3d')); }
   ks.addEventListener('change',atualizar);
   ['mod_l','mod_w','potencia','espacamento'].forEach(id=>$(id)&&$(id).addEventListener('input',atualizar));
   atualizar();
@@ -2941,7 +3115,7 @@ function resetarAgora(){
   Object.keys(T).forEach(id=>{const e=$(id); if(e) e.textContent=T[id];});
   ['gpkg-wrapper','raster-wrapper-geo','raster-wrapper-3d','raster-wrapper-draw'].forEach(id=>{const e=$(id); if(e) e.style.borderColor='#D1D5DB';});
   try{ $('mapPreview').style.display='none'; pendingGeojson=null; if(map&&mapReady&&map.getSource('telhados')) map.getSource('telhados').setData({type:'FeatureCollection',features:[]}); }catch(e){}
-  try{ if(drawControl) drawControl.deleteAll(); geojsonLivreDesenhado=null; areaLivreCalculadaM2=0; }catch(e){}
+  try{ limparDesenhoLivre(); }catch(e){}
   try{ restaurarCanvas3DNoEditor(); limparDesenhoMesh3D(); if(meshObject&&scene){scene.remove(meshObject); meshObject=null;} const tb=$('mesh-toolbar'); if(tb) tb.style.display='none'; const hp=$('heroMeshPreview'); if(hp) hp.classList.remove('visible'); }catch(e){}
   try{ if(finalMap){ ['placas-3d-layer','predios-3d-layer'].forEach(i=>{if(finalMap.getLayer(i)) finalMap.removeLayer(i);}); ['placas-final-src','predios-final-src'].forEach(i=>{if(finalMap.getSource(i)) finalMap.removeSource(i);}); } }catch(e){}
   window.PV_ID=null; window.PV_GEO=null; [map,drawMap].forEach(m=>{try{const q=m&&m.getSource('modulos-prev'); if(q) q.setData({type:'FeatureCollection',features:[]});}catch(e){}}); document.querySelectorAll('.pvinfo').forEach(e=>e.textContent='');
@@ -2982,9 +3156,9 @@ function resetarAgora(){
     if(m.isStyleLoaded()) ap(); else m.once('idle',ap);
   }
   async function rodar(){
-    const modo=modoAnaliseAtivo; const body={mod_l:$('mod_l').value,mod_w:$('mod_w').value,potencia:$('potencia').value,espacamento:$('espacamento').value,recuo:$('recuo').value};
+    const modo=modoAnaliseAtivo; const body={mod_l:$('mod_l').value,mod_w:$('mod_w').value,potencia:$('potencia').value,espacamento:$('espacamento').value,recuo:$('recuo').value,orientacao:window.ORIENT2D||'auto'};
     if(modo==='geo'){ if(!window.PV_ID&&!window.PV_GEO) return; if(window.PV_ID) body.preview_id=window.PV_ID; else body.geojson=window.PV_GEO; }
-    else if(modo==='draw'){ if(!geojsonLivreDesenhado) return; body.geojson=geojsonLivreDesenhado; }
+    else if(modo==='draw'){ const gd=(typeof drawControl!=='undefined'&&drawControl)?drawControl.getAll():null; if(!gd||!gd.features.length){ window.limparPreviaDraw(); return; } body.geojson=gd; }
     else return;
     const my=++seq; if(ctrl) ctrl.abort(); ctrl=new AbortController(); info('Calculando as placas…');
     const post=b=>fetch('/preview_modulos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),signal:ctrl.signal});
@@ -2998,6 +3172,7 @@ function resetarAgora(){
     }catch(e){ if(e.name!=='AbortError') info('Prévia indisponível'); }
   }
   window.agendarPrevia=function(){ clearTimeout(timer); timer=setTimeout(rodar,450); };
+  window.limparPreviaDraw=function(){ try{ const q=(typeof drawMap!=='undefined'&&drawMap)&&drawMap.getSource('modulos-prev'); if(q) q.setData({type:'FeatureCollection',features:[]}); }catch(e){} info(''); };
   ['mod_l','mod_w','potencia','espacamento','recuo'].forEach(id=>$(id)&&$(id).addEventListener('input',window.agendarPrevia));
   $('kit-select').addEventListener('change',window.agendarPrevia);
 
@@ -3011,6 +3186,63 @@ function resetarAgora(){
   window.switchTab=function(p){
     if(p==='tec'&&!pronto(modoAnaliseAtivo)){ Swal.fire({icon:'info',title:'Falta a etapa 1',text:MSG[modoAnaliseAtivo]||MSG.geo,confirmButtonColor:'#f59e0b'}); return; }
     o2(p);
+  };
+})();
+</script>
+<script>
+/* ===== Sala de projetos: fundo animado, contadores e ilustrações dos cards ===== */
+(function(){
+  const bg=document.getElementById('pdBg');
+  if(bg){
+    const nuvem=(top,dur,delay,w)=>'<svg class="cloud" style="top:'+top+'px;animation-duration:'+dur+'s;animation-delay:'+delay+'s" width="'+w+'" height="'+Math.round(w*.4)+'" viewBox="0 0 120 48"><g fill="#fff"><ellipse cx="40" cy="30" rx="34" ry="13"/><ellipse cx="68" cy="22" rx="26" ry="15"/><ellipse cx="90" cy="31" rx="24" ry="11"/></g></svg>';
+    let raios='<svg class="rays" viewBox="0 0 520 520"><g stroke="#f59e0b" stroke-width="3" stroke-linecap="round" opacity=".55">';
+    for(let i=0;i<24;i++){const a=i*Math.PI/12,r1=150,r2=i%2?210:250;raios+='<line x1="'+(260+Math.cos(a)*r1).toFixed(1)+'" y1="'+(260+Math.sin(a)*r1).toFixed(1)+'" x2="'+(260+Math.cos(a)*r2).toFixed(1)+'" y2="'+(260+Math.sin(a)*r2).toFixed(1)+'"/>';}
+    raios+='</g></svg>';
+    let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+    let city='<svg class="city" viewBox="0 0 1600 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">';
+    for(let x=0;x<1600;){const w=60+Math.floor(rnd()*70),h=50+Math.floor(rnd()*110),y=200-h;
+      city+='<rect x="'+x+'" y="'+y+'" width="'+(w-4)+'" height="'+h+'" fill="'+(rnd()>.5?'#dbe4ee':'#cfd9e6')+'" opacity=".8"/>';
+      city+='<rect x="'+(x-2)+'" y="'+(y-3)+'" width="'+(w)+'" height="4" fill="#94a3b8" opacity=".7"/>';
+      if(rnd()>.35){const n=Math.max(1,Math.floor((w-14)/22));for(let k=0;k<n;k++)city+='<polygon points="'+(x+4+k*22)+','+(y-4)+' '+(x+22+k*22)+','+(y-4)+' '+(x+25+k*22)+','+(y-12)+' '+(x+7+k*22)+','+(y-12)+'" fill="rgba(59,130,246,.6)"/>';}
+      if(rnd()>.6)city+='<rect x="'+(x+10)+'" y="'+(y+16)+'" width="9" height="9" fill="rgba(251,191,36,.65)"/>';
+      x+=w;}
+    city+='</svg>';
+    let pontos='';for(let i=0;i<9;i++)pontos+='<span class="dot" style="left:'+(8+i*10.5)+'%;animation-duration:'+(11+(i*7)%9)+'s;animation-delay:-'+((i*3)%10)+'s"></span>';
+    bg.innerHTML='<div class="grid"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>'+raios+nuvem(70,80,-10,150)+nuvem(210,110,-60,110)+nuvem(420,95,-30,130)+city+pontos;
+  }
+
+  window.contar=function(id,alvo,casas){
+    const el=document.getElementById(id);if(!el)return;
+    casas=casas||0;alvo=Number(alvo)||0;
+    const fmt=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:casas});
+    if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches){el.textContent=fmt(alvo);return;}
+    const t0=performance.now(),dur=900;
+    const passo=t=>{const p=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-p,3);el.textContent=fmt(alvo*e);if(p<1)requestAnimationFrame(passo);};
+    requestAnimationFrame(passo);
+  };
+
+  window.ilustracaoProjeto=function(p,idx){
+    const id=(Number(p.id)||idx+1),k=id%4,uid='pj'+id+'x'+idx;
+    const PAL=[['#0b1b3a','#1e40af','#f59e0b'],['#075985','#38bdf8','#fde68a'],['#064e3b','#34d399','#fcd34d'],['#3b0764','#a855f7','#fb923c']][k];
+    const kwp=Number(p.total_potencia)||0;
+    const n=kwp>0?Math.min(6,2+Math.floor(kwp/3)):0;
+    const sx=[250,70,262,84][k];
+    const estrelas=(k===0||k===3)?'<g fill="#fff"><circle class="pc-tw" cx="30" cy="22" r="1.4"/><circle class="pc-tw d2" cx="120" cy="14" r="1.2"/><circle class="pc-tw d3" cx="190" cy="30" r="1.4"/><circle class="pc-tw" cx="300" cy="16" r="1.2"/></g>':'';
+    let paineis='';
+    const total=n>0?n:4,x0=160-(total*37)/2;
+    for(let i=0;i<total;i++){const x=(x0+i*37).toFixed(1),xb=(+x+33).toFixed(1),xt=(+x+38).toFixed(1),xs=(+x+5).toFixed(1);
+      const pts=x+',91 '+xb+',91 '+xt+',77 '+xs+',77';
+      paineis+=n>0?'<polygon class="pn" style="animation-delay:'+(i*.3)+'s" points="'+pts+'" fill="#2563eb" stroke="#bfdbfe" stroke-width="1"/>'
+                  :'<polygon points="'+pts+'" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1" stroke-dasharray="3 3"/>';}
+    return '<svg viewBox="0 0 320 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="sk'+uid+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+PAL[0]+'"/><stop offset=".62" stop-color="'+PAL[1]+'"/><stop offset="1" stop-color="'+PAL[2]+'"/></linearGradient></defs>'+
+      '<rect width="320" height="150" fill="url(#sk'+uid+')"/>'+estrelas+
+      '<g class="pc-rays"><circle cx="'+sx+'" cy="34" r="28" fill="none" stroke="'+PAL[2]+'" stroke-width="2" stroke-dasharray="3 9" opacity=".7"/></g>'+
+      '<g class="pc-sun"><circle cx="'+sx+'" cy="34" r="22" fill="'+PAL[2]+'" opacity=".28"/><circle cx="'+sx+'" cy="34" r="14" fill="'+PAL[2]+'"/></g>'+
+      '<g class="pc-cl" fill="#fff" opacity=".75"><ellipse cx="60" cy="40" rx="22" ry="7"/><ellipse cx="76" cy="35" rx="14" ry="8"/></g>'+
+      '<g fill="#000" opacity=".32"><rect x="4" y="80" width="30" height="70"/><rect x="38" y="64" width="22" height="86"/><rect x="274" y="72" width="26" height="78"/><rect x="302" y="92" width="18" height="58"/></g>'+
+      '<rect x="40" y="96" width="240" height="54" fill="#e2e8f0"/><g fill="#94a3b8"><rect x="62" y="108" width="18" height="18"/><rect x="104" y="108" width="18" height="18"/><rect x="198" y="108" width="18" height="18"/><rect x="240" y="108" width="18" height="18"/></g><rect x="148" y="118" width="24" height="32" fill="#64748b"/>'+
+      '<rect x="34" y="91" width="252" height="6" fill="#475569"/>'+paineis+
+      '<rect x="0" y="146" width="320" height="4" fill="rgba(0,0,0,.35)"/></svg>';
   };
 })();
 </script>
