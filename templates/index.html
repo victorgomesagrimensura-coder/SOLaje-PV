@@ -3487,12 +3487,25 @@ function resetarAgora(){
     const my=++seq; if(ctrl) ctrl.abort(); ctrl=new AbortController(); info('Calculando as placas…');
     const post=b=>fetch('/preview_modulos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),signal:ctrl.signal});
     try{
-      let r=await post(body);
-      if(r.status===404&&modo==='geo'&&window.PV_GEO){ delete body.preview_id; body.geojson=window.PV_GEO; r=await post(body); }
-      const d=await r.json(); if(my!==seq) return;
-      if(!r.ok||d.erro){ info(d.erro||'Prévia indisponível'); return; }
-      if(window.pmReceber) window.pmReceber(modo,d,desenhar,info);
-      else{ desenhar(modo==='geo'?map:drawMap,d.geojson,modo==='geo'); info('≈ '+d.total_modulos+' placas · '+d.potencia_kwp+' kWp (prévia'+(d.parcial?' parcial':'')+')'); }
+      // A prévia chega em lotes: repete até o servidor dizer que acabou (proximo == null), assim TODOS os telhados recebem placas.
+      let inicio=0, feats=[], parcial=false;
+      for(;;){
+        body.inicio=inicio; body.ja=feats.length;
+        let r=await post(body);
+        if(r.status===404&&modo==='geo'&&window.PV_GEO){ delete body.preview_id; body.geojson=window.PV_GEO; r=await post(body); }
+        const d=await r.json(); if(my!==seq) return;
+        if(!r.ok||d.erro){ info(d.erro||'Prévia indisponível'); return; }
+        if(d.preview_id&&modo==='geo'){ window.PV_ID=d.preview_id; body.preview_id=d.preview_id; delete body.geojson; }
+        feats=feats.concat((d.geojson&&d.geojson.features)||[]); parcial=parcial||!!d.parcial;
+        if(d.proximo===null||d.proximo===undefined) break;
+        inicio=d.proximo;
+        info('Calculando as placas… '+inicio+' de '+d.total_telhados+' telhados · '+feats.length+' placas');
+        desenhar(modo==='geo'?map:drawMap,{type:'FeatureCollection',features:feats},modo==='geo');
+      }
+      const pot=parseFloat(String($('potencia').value).replace(',','.'))||0;
+      const fim={geojson:{type:'FeatureCollection',features:feats},total_modulos:feats.length,potencia_kwp:Math.round(feats.length*pot*100)/100,parcial};
+      if(window.pmReceber) window.pmReceber(modo,fim,desenhar,info);
+      else{ desenhar(modo==='geo'?map:drawMap,fim.geojson,modo==='geo'); info('≈ '+fim.total_modulos+' placas · '+fim.potencia_kwp+' kWp (prévia'+(fim.parcial?' parcial':'')+')'); }
     }catch(e){ if(e.name!=='AbortError') info('Prévia indisponível'); }
   }
   window.agendarPrevia=function(){ clearTimeout(timer); timer=setTimeout(rodar,450); };
