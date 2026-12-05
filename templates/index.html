@@ -1342,7 +1342,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                                     <a id="openMap" href="#" target="_blank" class="btn btn-outline-primary btn-sm fw-bold px-3" style="border-radius: 50px;">🗺️ Dashboard 3D Web</a>
                                     <button type="button" id="btnRelatorioSolaje" class="btn btn-sm fw-bold px-3 btn-solaje-report" onclick="gerarRelatorioSolaje()">📑 Relatório Técnico SOLaje</button>
                                 </div>
-                                <div class="sl-report-hint">O relatório técnico usa a vista atual do visualizador 3D — ajuste zoom e rotação antes de gerar.</div>
+                                <div class="sl-report-hint">O relatório técnico usa a vista atual do visualizador do projeto (modelo 3D, desenho livre ou arquivo SIG) — ajuste zoom e rotação antes de gerar.</div>
                             </div>
                     </div>
                 </div>
@@ -3299,7 +3299,7 @@ async function toggleAdminDashboard() {
    try{
      const url=typeof input==='string'?input:input.url;
      if(url && (url.includes('/processar')||url.includes('/processar_mesh_3d'))){
-       const clone=response.clone(); const data=await clone.json(); if(data && data.sucesso){window.__lastSolarResult=data; if(currentProjectId){fetch('/api/projects/'+currentProjectId,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({resultado:data,total_potencia:data.total_potencia||0})}).catch(()=>{});}}
+       const clone=response.clone(); const data=await clone.json(); if(data && data.sucesso){window.__lastSolarResult=data; window.__modoResultado=modoAnaliseAtivo; if(currentProjectId){fetch('/api/projects/'+currentProjectId,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({resultado:data,total_potencia:data.total_potencia||0})}).catch(()=>{});}}
      }
    }catch(e){}
    return response;
@@ -3880,36 +3880,64 @@ function resetarAgora(){
     } catch (e) { return null; }
   }
 
-  function capturarMapa() {
+  /* modo realmente usado no projeto (3d | draw | geo), mesmo que o usuário troque de aba depois */
+  function modoRel() {
+    var m = window.__modoResultado;
+    if (m !== 'geo' && m !== '3d' && m !== 'draw') m = (typeof modoAnaliseAtivo !== 'undefined') ? modoAnaliseAtivo : 'geo';
+    return m;
+  }
+
+  /* captura um mapa MapLibre (resultado final, SIG ou desenho livre): espera os tiles e captura dentro do ciclo de render */
+  function capturarMapaGL(m) {
     return new Promise(function (resolve) {
-      var m = (typeof finalMap !== 'undefined') ? finalMap : null;
       if (!m || !m.getCanvas) return resolve(null);
-      var feito = false;
+      var feito = false, t = null;
       function fim() {
-        if (feito) return; feito = true;
-        resolve(canvasParaJpeg(m.getCanvas(), true));
+        if (feito) return; feito = true; clearTimeout(t);
+        try { resolve(canvasParaJpeg(m.getCanvas(), true)); } catch (e) { resolve(null); }
       }
       try {
-        m.once('render', fim);   // captura dentro do ciclo de render: funciona mesmo sem preserveDrawingBuffer
-        m.triggerRepaint();
-      } catch (e) { fim(); }
-      setTimeout(fim, 1800);
+        var cv = m.getCanvas();
+        if (!cv || !cv.clientWidth || !cv.clientHeight) return resolve(null);   // mapa oculto: nada a capturar
+        m.resize();
+        var snap = function () { m.once('render', fim); m.triggerRepaint(); };
+        if (m.loaded && m.loaded() && !(m.isMoving && m.isMoving())) snap(); else m.once('idle', snap);
+      } catch (e) { return fim(); }
+      t = setTimeout(fim, 4000);
     });
   }
 
   function capturarModelo3D() {
     try {
-      if (typeof modoAnaliseAtivo === 'undefined' || modoAnaliseAtivo !== '3d') return null;
-      if (typeof renderer === 'undefined' || !renderer || !scene || !camera) return null;
+      if (typeof renderer === 'undefined' || !renderer || typeof scene === 'undefined' || !scene || typeof camera === 'undefined' || !camera) return null;
       renderer.render(scene, camera);
       return canvasParaJpeg(renderer.domElement, true);
     } catch (e) { return null; }
   }
 
+  /* imagem principal = o que foi feito no projeto (modelo 3D, desenho livre ou arquivo SIG) */
+  async function capturarProjeto() {
+    var modo = modoRel(), principal = null, extra = null;
+    var fin = (typeof finalMap !== 'undefined') ? finalMap : null;
+    var trab = null;
+    if (modo === 'geo') trab = (typeof map !== 'undefined') ? map : null;
+    else if (modo === 'draw') trab = (typeof drawMap !== 'undefined') ? drawMap : null;
+
+    if (modo === '3d') {
+      principal = capturarModelo3D();
+      if (!principal) principal = await capturarMapaGL(fin);
+    } else {
+      principal = await capturarMapaGL(fin);          // resultado final com as placas
+      var tr = await capturarMapaGL(trab);            // mapa de trabalho (SIG / desenho) com a prévia
+      if (!principal) principal = tr; else extra = tr;
+    }
+    return { modo: modo, principal: principal, extra: extra };
+  }
+
   /* ---------- coleta dos dados da análise ---------- */
   function coletar() {
     var d = window.__lastSolarResult || {};
-    var modoKey = (typeof modoAnaliseAtivo !== 'undefined') ? modoAnaliseAtivo : 'geo';
+    var modoKey = modoRel();
     var modo = { geo: 'Arquivo SIG (GPKG / GeoJSON / SHP)', '3d': 'Malha 3D fotogramétrica', draw: 'Desenho livre sobre o mapa' }[modoKey] || '—';
 
     var modulos = num(txt('resModulos')); if (isNaN(modulos)) modulos = num(d.total_modulos);
@@ -3937,7 +3965,7 @@ function resetarAgora(){
       dataExt: agora.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' }),
       dataHora: agora.toLocaleDateString('pt-BR') + ' às ' + pad(agora.getHours()) + ':' + pad(agora.getMinutes()),
       numero: 'SOL-' + agora.getFullYear() + pad(agora.getMonth() + 1) + pad(agora.getDate()) + '-' + pad(agora.getHours()) + pad(agora.getMinutes()),
-      usuario: usuario, projeto: projeto, modo: modo, modoCurto: { geo: 'arquivo SIG', '3d': 'malha 3D fotogramétrica', draw: 'desenho livre sobre o mapa' }[modoKey] || '—', aviso: d.aviso || '',
+      usuario: usuario, projeto: projeto, modoKey: modoKey, modo: modo, modoCurto: { geo: 'arquivo SIG', '3d': 'malha 3D fotogramétrica', draw: 'desenho livre sobre o mapa' }[modoKey] || '—', aviso: d.aviso || '',
       modulos: modulos, pot: pot, energia: energia, rend: rend, pr: pr, co2: co2,
       receita: receita, inv: inv, payback: payback,
       kit: kit, tipo: tipo,
@@ -4047,6 +4075,7 @@ function resetarAgora(){
 
   function buildHTML(c, imgMapa, imgModelo) {
     var total = 5;
+    var legFig = { '3d': 'Modelo 3D (malha fotogramétrica) do projeto com a disposição dos módulos fotovoltaicos', draw: 'Desenho livre sobre imagem de satélite com a disposição dos módulos fotovoltaicos', geo: 'Arquivo SIG do projeto com a disposição dos módulos fotovoltaicos' }[c.modoKey] || 'Visualização do projeto com a disposição dos módulos fotovoltaicos';
     var areaUn = c.modL * c.modW;
     var areaTot = areaUn * c.modulos;
     var temInv = !isNaN(c.inv) && c.inv > 0;
@@ -4067,8 +4096,8 @@ function resetarAgora(){
       '<div class="cv-band"><span class="cv-tag">RELATÓRIO TÉCNICO</span>' +
       '<h1>Dimensionamento de Sistema<br>Fotovoltaico em Cobertura</h1><div class="cv-proj">' + esc(c.projeto) + '</div>' +
       '<div class="cv-meta"><div>Responsável pelo estudo<b>' + esc(c.usuario || '—') + '</b></div><div>Método de análise<b>' + esc(c.modo) + '</b></div><div>Tipo de cobertura<b>' + esc(c.tipo) + '</b></div></div></div>' +
-      '<div class="cv-hero">' + (imgMapa ? '<img src="' + imgMapa + '" alt="Visualização dos módulos">' : '<div class="ph">Imagem do visualizador indisponível.<br>Abra o visualizador 3D dos resultados e gere o relatório novamente.</div>') +
-      '<div class="cap">Figura 1 — Visualização 3D do projeto com a disposição dos módulos fotovoltaicos</div></div>' +
+      '<div class="cv-hero">' + (imgMapa ? '<img src="' + imgMapa + '" alt="Visualização dos módulos">' : '<div class="ph">Imagem do visualizador indisponível.<br>Abra o visualizador dos resultados do projeto e gere o relatório novamente.</div>') +
+      '<div class="cap">Figura 1 — ' + esc(legFig) + '</div></div>' +
       '<div class="cv-kpis">' +
       kpi(fmt(c.modulos), 'un', 'Módulos') + kpi(fmt(c.pot, 2), 'kWp', 'Potência instalável', 'g') +
       kpi(fmt(c.energia), 'kWh/ano', 'Geração estimada', 'n') + kpi(fmt(c.co2), 'kg/ano', 'CO₂ evitado', 'g') + '</div>' +
@@ -4098,9 +4127,9 @@ function resetarAgora(){
     var vis = '<section class="page">' + header(c) + '<div class="body">' +
       '<h2 class="sec"><i>2</i>Visualização do projeto</h2>' +
       '<div class="fig" style="height:' + (imgModelo ? '112mm' : '168mm') + '">' + (imgMapa ? '<img src="' + imgMapa + '" alt="Visualização dos módulos" style="height:100%;object-fit:cover">' : '<div class="ph">Imagem do visualizador indisponível.</div>') + '</div>' +
-      '<div class="figc"><b>Figura 2</b> — Captura do visualizador 3D no momento da emissão deste relatório.</div>' +
+      '<div class="figc"><b>Figura 2</b> — Captura do visualizador do projeto (' + esc(c.modoCurto) + ') no momento da emissão deste relatório.</div>' +
       '<div class="leg"><span><i style="background:#0284c7"></i>Módulos fotovoltaicos</span><span><i style="background:#9CA3AF"></i>Edificações / coberturas</span></div>' +
-      (imgModelo ? '<div class="fig" style="height:70mm"><img src="' + imgModelo + '" alt="Modelo 3D" style="height:100%;object-fit:cover"></div><div class="figc"><b>Figura 3</b> — Modelo 3D (malha fotogramétrica) com os módulos posicionados.</div>' :
+      (imgModelo ? '<div class="fig" style="height:70mm"><img src="' + imgModelo + '" alt="Mapa de trabalho" style="height:100%;object-fit:cover"></div><div class="figc"><b>Figura 3</b> — ' + (c.modoKey === 'draw' ? 'Área desenhada sobre imagem de satélite, com a prévia dos módulos.' : c.modoKey === 'geo' ? 'Geometria do arquivo SIG no mapa de trabalho, com a prévia dos módulos.' : 'Modelo 3D (malha fotogramétrica) com os módulos posicionados.') + '</div>' :
         '<div class="box"><b>Leitura da imagem.</b> Os módulos (em azul) foram posicionados dentro da área útil de cada cobertura, respeitando o espaçamento interno de <b>' + fmt(c.esp, 2) + ' m</b> e o recuo de borda de <b>' + fmt(c.recuo, 2) + ' m</b>. A área ocupada pelo arranjo é de aproximadamente <b>' + fmt(areaTot, 1) + ' m²</b> de superfície de módulos.</div>') +
       '</div>' + footer(c, 3, total) + '</section>';
 
@@ -4223,10 +4252,10 @@ function resetarAgora(){
     var rotulo = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; btn.innerHTML = 'Gerando relatório…'; }
     try {
-      var imgs = await Promise.all([capturarMapa(), Promise.resolve(capturarModelo3D())]);
+      var cap = await capturarProjeto();
       var c = coletar();
       if (!c.logo) c.logo = (document.querySelector('img[data-logo="full"]') || {}).src || '';
-      ultimoHTML = buildHTML(c, imgs[0], imgs[1]);
+      ultimoHTML = buildHTML(c, cap.principal, cap.extra);
       ultimoNome = 'Relatorio-Tecnico-SOLaje-' + String(c.projeto).replace(/[^\w\-]+/g, '_').slice(0, 40) + '-' + c.numero;
       var o = garantirOverlay();
       el('sroFrame').srcdoc = ultimoHTML;
