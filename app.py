@@ -1378,10 +1378,6 @@ def _calcular_resultado_sig(gpkg_path, raster_path, run_id, P, etapa, progresso_
     geojson_placas = json.loads(modulos_4326.to_json()) if modulos_4326 is not None and not modulos_4326.empty else None
     tempos['9_reproj_e_geojson'] = round(time.perf_counter() - _t_geo, 3)
     app.logger.warning('[TEMPO] %-28s %8.2f s', '9_reproj_e_geojson', tempos['9_reproj_e_geojson'])
-    try:
-        tempos['_tamanho_geojson_mb'] = round((len(json.dumps(geojson_predios)) + len(json.dumps(geojson_placas or {}))) / 1e6, 2)
-    except Exception:
-        pass
     tempos['0_total'] = round(time.perf_counter() - _t_total, 3)
     app.logger.warning('[TEMPO] RESUMO (total %.1f s):\n%s', tempos['0_total'], _resumo_tempos(tempos))
 
