@@ -620,6 +620,27 @@
 @keyframes lo-place{0%{transform:translate(0,-16px);opacity:.2}55%,85%{transform:translate(0,0);opacity:1}100%{transform:translate(0,0);opacity:.2}}
 @keyframes lo-pulse{50%{transform:scale(1.18)}}
 @media (prefers-reduced-motion:reduce){.lo-arc,.lo-panel-new,.lo-sun{animation:none}}
+
+/* ===== Topo do projeto: antes ficava escondido atrás da barra do site (impedia voltar ao dashboard) ===== */
+.workspace-top{position:fixed!important;top:0;left:0;right:0;z-index:1040!important}
+.workspace-body{padding-top:68px}
+.original-app .navbar-custom{top:68px}
+.ws-actions{display:flex;gap:8px;align-items:center}
+.ws-actions .portal-btn{white-space:nowrap}
+/* ===== Passo a passo ===== */
+.steps{display:flex;gap:6px;margin:0 0 14px}
+.steps .st{flex:1;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:#f1f5f9;color:#64748b;font-size:.76rem;font-weight:700;line-height:1.15}
+.steps .st b{width:22px;height:22px;border-radius:50%;background:#cbd5e1;color:#fff;display:grid;place-items:center;font-size:.75rem;flex:none}
+.steps .st.on{background:#fff7e6;color:#b45309}.steps .st.on b{background:#f59e0b}
+.steps .st.ok{color:#047857;background:#ecfdf5}.steps .st.ok b{background:#10b981}
+.dica{display:flex;gap:12px;align-items:center;padding:11px 14px;margin-bottom:14px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:.84rem;line-height:1.35}
+.dica .ico{flex:none;width:44px;height:44px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:1.5rem;box-shadow:0 2px 6px rgba(30,58,138,.12)}
+/* ===== Escolha de placa em todos os modos ===== */
+.modbox{padding:12px 14px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:12px;margin-top:14px}
+.modbox .form-label{margin-bottom:6px;color:#047857;font-weight:700}
+.mviz-host svg{display:block;width:100%;max-width:260px;height:auto;margin:10px auto 2px}
+.minfo{display:block;text-align:center;font-weight:700;color:#065f46}
+@media(max-width:520px){.steps .st{font-size:.68rem;padding:6px}.ws-actions .portal-btn{padding:8px 10px;font-size:.8rem}}
 </style>
 </head>
 <body class="portal-lock">
@@ -675,7 +696,7 @@
 </section>
 
 <div id="workspaceShell">
-  <div class="workspace-top"><div class="workspace-title"><button onclick="voltarDashboard()">← Projetos</button><div><strong id="workspaceProjectName">Novo projeto</strong><small>Motor de otimização fotovoltaica</small></div></div><button class="portal-btn primary" onclick="salvarProjetoAtual()">💾 Salvar projeto</button></div>
+  <div class="workspace-top"><div class="workspace-title"><button onclick="voltarDashboard()">← Projetos</button><div><strong id="workspaceProjectName">Novo projeto</strong><small>Motor de otimização fotovoltaica</small></div></div><div class="ws-actions"><button class="portal-btn" onclick="resetarDados()" title="Limpa arquivos, desenhos e resultados para começar outra análise">↺ Resetar dados</button><button class="portal-btn primary" onclick="salvarProjetoAtual()">💾 Salvar projeto</button></div></div>
   <div class="workspace-body">
     <div class="original-app">
 
@@ -778,6 +799,8 @@
                             <p>Escolha a origem dos dados espaciais</p>
                         </div>
 
+                        <div class="steps" id="steps"><div class="st on" data-s="1"><b>1</b>Origem do telhado</div><div class="st" data-s="2"><b>2</b>Placa e medidas</div><div class="st" data-s="3"><b>3</b>Resultado</div></div>
+                        <div class="dica" id="dica"><span class="ico" id="dicaIco">📁</span><span id="dicaTxt"></span></div>
                         <div class="custom-tabs">
                             <div class="custom-tab active" id="tab-geo" onclick="switchTab('geo')">📁 Arquivo SIG</div>
                             <div class="custom-tab" id="tab-3d" onclick="switchTab('3d')">🧊 Malha 3D</div>
@@ -2802,6 +2825,80 @@ async function toggleAdminDashboard() {
   ['mod_l','mod_w','potencia'].forEach(id=>document.getElementById(id).addEventListener('input',mostrar));
   mostrar();
 })();
+</script>
+
+<script>
+/* ===== Reorganização: passo a passo, escolha de placa em todos os modos, reset ===== */
+(function(){
+  const $=id=>document.getElementById(id);
+  const ks=$('kit-select'); if(!ks) return;
+  const g=id=>parseFloat(($(id)||{}).value)||0;
+
+  // --- placa + desenho em escala (muda ao trocar o modelo ou o espaçamento) ---
+  function desenho(){
+    const L=g('mod_l')||1,W=g('mod_w')||1,e=Math.max(0,g('espacamento')),tw=3*L+2*e,th=2*W+e,s=Math.min(120/tw,50/th);
+    const ox=(130-tw*s)/2,oy=(58-th*s)/2+2; let r='';
+    for(let a=0;a<2;a++)for(let b=0;b<3;b++)r+='<rect x="'+(ox+b*(L+e)*s).toFixed(1)+'" y="'+(oy+a*(W+e)*s).toFixed(1)+'" width="'+(L*s).toFixed(1)+'" height="'+(W*s).toFixed(1)+'" rx="1.5" fill="#2563eb" stroke="#93c5fd" stroke-width=".8"/>';
+    return '<svg viewBox="0 0 130 60" role="img" aria-label="Placas em escala">'+r+'</svg>';
+  }
+  function atualizar(){
+    document.querySelectorAll('.kit-clone').forEach(s=>{ if(s.value!==ks.value) s.value=ks.value; });
+    const d=desenho(), txt=g('mod_l').toFixed(2)+' × '+g('mod_w').toFixed(2)+' m · '+Math.round(g('potencia')*1000)+' Wp por placa';
+    document.querySelectorAll('.mviz-host').forEach(h=>h.innerHTML=d);
+    document.querySelectorAll('.minfo').forEach(m=>m.textContent=txt);
+    const i3=$('modulo3dInfo'); if(i3) i3.textContent='';
+  }
+  function criarCaixa(paneId,cloneId){
+    const p=$(paneId); if(!p) return;
+    const btn=[...p.querySelectorAll('button')].find(b=>(b.getAttribute('onclick')||'').includes("'tec'")); if(!btn) return;
+    const box=document.createElement('div'); box.className='modbox';
+    box.innerHTML='<label class="form-label" for="'+cloneId+'">3. Tipo de placa <small class="text-muted fw-normal">(o tamanho muda quantas placas cabem)</small></label><select id="'+cloneId+'" class="form-control-custom kit-clone"></select><div class="mviz-host"></div><small class="minfo"></small>';
+    btn.parentElement.parentElement.insertBefore(box,btn.parentElement);
+    const sel=box.querySelector('select'); sel.innerHTML=ks.innerHTML; sel.value=ks.value;
+    sel.addEventListener('change',function(){ ks.value=this.value; ks.dispatchEvent(new Event('change')); });
+  }
+  criarCaixa('pane-geo','kit-select-geo'); criarCaixa('pane-draw','kit-select-draw');
+  const b3=$('modulo3dBox'); if(b3){ b3.classList.add('modbox'); const k3=$('kit-select-3d'); if(k3) k3.classList.add('kit-clone'); const hh=document.createElement('div'); hh.className='mviz-host'; const mi=document.createElement('small'); mi.className='minfo'; b3.appendChild(hh); b3.appendChild(mi); }
+  ks.addEventListener('change',atualizar);
+  ['mod_l','mod_w','potencia','espacamento'].forEach(id=>$(id)&&$(id).addEventListener('input',atualizar));
+  atualizar();
+
+  // --- passo a passo + dica por etapa ---
+  const DICAS={geo:['📁','Já tenho o desenho do telhado: envie o arquivo (.gpkg, .geojson ou .zip). Se quiser, anexe também o mapa de sol (.tif).'],
+    '3d':['🧊','Tenho um modelo 3D feito por drone: carregue os arquivos, clique nos cantos do telhado e escolha a placa.'],
+    draw:['✏️','Não tenho arquivo: desenhe o telhado direto no mapa de satélite.'],
+    tec:['⚙️','Escolha a placa e as folgas. Quanto maior a placa, menos placas cabem no telhado.']};
+  function passos(p){
+    if(p&&DICAS[p]){ $('dicaIco').textContent=DICAS[p][0]; $('dicaTxt').textContent=DICAS[p][1]; }
+    const tec=$('pane-tec').classList.contains('active'), res=($('resultadoArea').style.display==='block');
+    const st=[...document.querySelectorAll('#steps .st')];
+    st[0].className='st '+((tec||res)?'ok':'on'); st[1].className='st '+(res?'ok':(tec?'on':'')); st[2].className='st '+(res?'on':'');
+  }
+  const orig=window.switchTab; window.switchTab=function(p){ orig(p); passos(p); };
+  new MutationObserver(()=>passos()).observe($('resultadoArea'),{attributes:true,attributeFilter:['style']});
+  passos('geo');
+})();
+
+/* ===== Resetar dados: limpa arquivos, desenhos, malha 3D e resultados (mantém a placa escolhida) ===== */
+function resetarDados(){
+  Swal.fire({title:'Resetar dados?',text:'Arquivos, desenhos e resultados desta análise serão limpos para você começar outra. A placa escolhida é mantida.',icon:'question',showCancelButton:true,confirmButtonText:'Sim, resetar',cancelButtonText:'Cancelar',confirmButtonColor:'#f59e0b'})
+    .then(r=>{ if(r.isConfirmed) resetarAgora(); });
+}
+function resetarAgora(){
+  const $=id=>document.getElementById(id);
+  ['gpkg','raster-geo','mesh_file','raster-3d','raster-draw'].forEach(id=>{const e=$(id); if(e) e.value='';});
+  const T={'gpkg-filename':'Clique para anexar arquivo vetorial (.gpkg, .geojson ou .zip)','mesh-filename':'Carregar arquivo(s) de malha 3D'};
+  ['geo','3d','draw'].forEach(k=>T['raster-filename-'+k]='Opcional - Adicionar Raster de Irradiação');
+  Object.keys(T).forEach(id=>{const e=$(id); if(e) e.textContent=T[id];});
+  ['gpkg-wrapper','raster-wrapper-geo','raster-wrapper-3d','raster-wrapper-draw'].forEach(id=>{const e=$(id); if(e) e.style.borderColor='#D1D5DB';});
+  try{ $('mapPreview').style.display='none'; pendingGeojson=null; if(map&&mapReady&&map.getSource('telhados')) map.getSource('telhados').setData({type:'FeatureCollection',features:[]}); }catch(e){}
+  try{ if(drawControl) drawControl.deleteAll(); geojsonLivreDesenhado=null; areaLivreCalculadaM2=0; }catch(e){}
+  try{ restaurarCanvas3DNoEditor(); limparDesenhoMesh3D(); if(meshObject&&scene){scene.remove(meshObject); meshObject=null;} const tb=$('mesh-toolbar'); if(tb) tb.style.display='none'; const hp=$('heroMeshPreview'); if(hp) hp.classList.remove('visible'); }catch(e){}
+  try{ if(finalMap){ ['placas-3d-layer','predios-3d-layer'].forEach(i=>{if(finalMap.getLayer(i)) finalMap.removeLayer(i);}); ['placas-final-src','predios-final-src'].forEach(i=>{if(finalMap.getSource(i)) finalMap.removeSource(i);}); } }catch(e){}
+  $('resultadoArea').style.display='none';
+  switchTab('geo'); window.scrollTo({top:0,behavior:'smooth'});
+  Swal.fire({toast:true,position:'top-end',icon:'success',title:'Dados resetados',showConfirmButton:false,timer:1600});
+}
 </script>
 </body>
 </html>
