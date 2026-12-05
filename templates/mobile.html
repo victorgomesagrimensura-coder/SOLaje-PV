@@ -1,0 +1,276 @@
+{% raw %}<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#F7F8FA">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Solaje</title>
+<link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+<style>
+:root{--bg:#F1F3F5;--sf:#fff;--sc:#F7F8FA;--tx:#1B1C1E;--mu:#5F6368;--ol:#C7CBD1;--pr:#F59E0B;--on:#1C1300;--pc:#FFE3B0;--opc:#3A2500;--ac:#B45309;--er:#B3261E;--ok:#047857}
+@media(prefers-color-scheme:dark){:root{--bg:#121316;--sf:#1D1F23;--sc:#17181B;--tx:#E6E8EB;--mu:#A0A5AD;--ol:#42464D;--pc:#4A3410;--opc:#FFE3B0;--ac:#FBBF24;--er:#F2B8B5;--ok:#34D399}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{display:grid;grid-template-rows:auto 36dvh 1fr auto;background:var(--bg);color:var(--tx);font:14px/1.4 Roboto,system-ui,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none}
+body.big{grid-template-rows:auto 58dvh 1fr auto}
+svg.i{width:24px;height:24px;fill:currentColor;flex:none}
+.bar{display:flex;align-items:center;gap:10px;height:56px;padding:env(safe-area-inset-top) 4px 0 16px;box-sizing:content-box;background:var(--sc)}
+.bar h1{flex:1;margin:0;font:500 20px Roboto,system-ui,sans-serif}
+.bar .logo{color:var(--pr)}
+.ib{width:48px;height:48px;border:0;border-radius:50%;background:none;color:var(--tx);display:grid;place-items:center}
+.ib:active,.btn:active,.nav button:active{filter:brightness(.92)}
+#map{width:100%;height:100%;background:#e8eaed}
+.sheet{position:relative;z-index:2;margin-top:-16px;background:var(--sf);border-radius:28px 28px 0 0;padding:0 16px 16px;overflow:auto;box-shadow:0 -2px 8px rgba(0,0,0,.12);user-select:text}
+.hd{position:sticky;top:0;z-index:1;display:grid;place-items:center;height:28px;background:var(--sf)}
+.hd::after{content:"";width:32px;height:4px;border-radius:2px;background:var(--ol)}
+.pane{display:none;gap:12px}.pane.on{display:grid}
+h2{margin:0;font:500 18px Roboto,system-ui,sans-serif}
+.mu{color:var(--mu);font-size:13px;margin:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 20px;border:0;border-radius:20px;font:500 14px Roboto,system-ui,sans-serif;letter-spacing:.1px;background:var(--pr);color:var(--on);text-decoration:none;cursor:pointer}
+.btn svg.i{width:18px;height:18px}
+.btn.tn{background:var(--pc);color:var(--opc)}
+.btn.ol{background:none;color:var(--ac);box-shadow:inset 0 0 0 1px var(--ol)}
+.btn.tx{background:none;color:var(--ac);padding:0 12px}
+.btn[disabled]{opacity:.38;pointer-events:none}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 12px;border-radius:8px;background:var(--bg);font-size:13px}
+.chip.ok{color:var(--ok)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tf{position:relative;display:block}
+.tf input,.tf select{width:100%;height:48px;padding:15px 12px 0;border:1px solid var(--ol);border-radius:12px;background:transparent;color:var(--tx);font:inherit;font-size:15px;outline:0;appearance:none;user-select:text}
+.tf select{padding-right:28px;text-overflow:ellipsis}
+.tf span{position:absolute;left:13px;top:15px;color:var(--mu);pointer-events:none;transition:all .12s}
+.tf input:focus+span,.tf input:not(:placeholder-shown)+span,.tf select+span{top:5px;font-size:11px}
+.tf input:focus,.tf select:focus{border:2px solid var(--ac);padding:14px 11px 0}
+.tf.s::after{content:"";position:absolute;right:14px;top:21px;border:5px solid transparent;border-top-color:var(--mu)}
+.sp{grid-column:1/-1}
+.lp{height:4px;border-radius:2px;background:var(--pc);overflow:hidden}.lp b{display:block;height:100%;width:0;background:var(--pr);transition:width .4s}
+.m{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.m div{padding:10px 12px;border-radius:12px;background:var(--bg)}
+.m small{display:block;color:var(--mu);font-size:12px}.m b{font:500 16px Roboto,system-ui,sans-serif}
+.m .w{grid-column:1/-1;background:var(--pc);color:var(--opc)}.m .w small{color:inherit}
+.nav{display:flex;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:var(--sc)}
+.nav button{flex:1;display:grid;justify-items:center;gap:4px;border:0;background:none;color:var(--mu);font:500 12px Roboto,system-ui,sans-serif}
+.nav i{display:grid;place-items:center;width:64px;height:32px;border-radius:16px}
+.nav .on{color:var(--tx)}.nav .on i{background:var(--pc);color:var(--opc)}
+.menu{position:fixed;z-index:9;top:calc(56px + env(safe-area-inset-top));right:8px;min-width:200px;padding:8px 0;border-radius:12px;background:var(--sf);box-shadow:0 4px 16px rgba(0,0,0,.25)}
+.menu a,.menu button{display:block;width:100%;padding:12px 16px;border:0;background:none;color:var(--tx);font:inherit;font-size:15px;text-align:left;text-decoration:none}
+.menu a:active,.menu button:active{background:var(--bg)}
+.menu[hidden],.lg[hidden]{display:none}
+.lg{position:fixed;z-index:20;inset:0;display:grid;place-content:center;gap:12px;padding:24px;background:var(--bg)}
+.lg>*{width:min(340px,calc(100vw - 48px))}
+.lg h2{display:flex;align-items:center;gap:8px}.lg .logo{color:var(--pr)}
+#sn{position:fixed;z-index:30;left:12px;right:12px;bottom:calc(88px + env(safe-area-inset-bottom));padding:14px 16px;border-radius:8px;background:#313033;color:#F4EFF4;opacity:0;transform:translateY(8px);transition:all .2s;pointer-events:none}
+#sn.on{opacity:1;transform:none}
+.maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{margin-bottom:16px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="sun" viewBox="0 0 24 24"><path d="M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zM17.24 18.16l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z"/></symbol>
+<symbol id="home" viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></symbol>
+<symbol id="grid" viewBox="0 0 24 24"><path d="M4 11h5V5H4v6zm0 7h5v-6H4v6zm6 0h5v-6h-5v6zm6 0h5v-6h-5v6zm-6-7h5V5h-5v6zm6-6v6h5V5h-5z"/></symbol>
+<symbol id="bolt" viewBox="0 0 24 24"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></symbol>
+<symbol id="up" viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zM8 15l1.4 1.4 1.6-1.6V19h2v-4.2l1.6 1.6L16 15l-4-4-4 4z"/></symbol>
+<symbol id="dl" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></symbol>
+<symbol id="more" viewBox="0 0 24 24"><path d="M12 8a2 2 0 100-4 2 2 0 000 4zm0 2a2 2 0 100 4 2 2 0 000-4zm0 6a2 2 0 100 4 2 2 0 000-4z"/></symbol>
+</defs></svg>
+
+<header class="bar">
+  <svg class="i logo"><use href="#sun"/></svg><h1>Motor de Otimização</h1>
+  <button class="ib" id="mb" aria-label="Mais opções"><svg class="i"><use href="#more"/></svg></button>
+</header>
+
+<div id="map"></div>
+
+<main class="sheet" id="sheet">
+  <div class="hd" id="hd" title="Ampliar ou reduzir o mapa"></div>
+
+  <section class="pane on" id="p0">
+    <h2>Origem do telhado</h2>
+    <p class="mu">Envie o desenho dos lotes em .gpkg, .geojson ou .zip.</p>
+    <div class="row">
+      <label class="btn tn"><svg class="i"><use href="#up"/></svg><span id="fn">Escolher arquivo</span><input type="file" id="gpkg" accept=".gpkg,.geojson,.json,.zip" hidden></label>
+      <label class="btn tx"><span id="rn">+ Mapa de sol (.tif)</span><input type="file" id="raster" accept=".tif,.tiff" hidden></label>
+    </div>
+    <div class="chip" id="st0" hidden></div>
+    <button class="btn" id="go1" disabled>Continuar</button>
+    <p class="mu">Desenho livre e Malha 3D ficam na <a href="/?versao=completa" style="color:var(--ac)">versão completa</a>.</p>
+  </section>
+
+  <section class="pane" id="p1">
+    <h2>Placa e medidas</h2>
+    <label class="tf s"><select id="kit"></select><span>Kit comercial</span></label>
+    <div class="g2">
+      <label class="tf"><input id="mod_l" type="number" step="0.01" inputmode="decimal" placeholder=" "><span>Comprimento (m)</span></label>
+      <label class="tf"><input id="mod_w" type="number" step="0.01" inputmode="decimal" placeholder=" "><span>Largura (m)</span></label>
+      <label class="tf"><input id="potencia" type="number" step="0.001" inputmode="decimal" placeholder=" "><span>Potência (kWp)</span></label>
+      <label class="tf s"><select id="orient"><option value="auto">Automática</option><option value="vertical">Vertical</option><option value="horizontal">Horizontal</option></select><span>Orientação</span></label>
+      <label class="tf"><input id="espacamento" type="number" step="0.01" inputmode="decimal" placeholder=" " value="0.50"><span>Espaçamento (m)</span></label>
+      <label class="tf"><input id="recuo" type="number" step="0.01" inputmode="decimal" placeholder=" " value="0.30"><span>Recuo (m)</span></label>
+    </div>
+    <div class="lp" id="lp1" hidden><b id="pb1"></b></div>
+    <div class="chip" id="sum">Ajuste as medidas para ver as placas no mapa.</div>
+    <button class="btn" id="calc"><svg class="i"><use href="#bolt"/></svg>Calcular análise</button>
+  </section>
+
+  <section class="pane" id="p2">
+    <h2 id="t2">Resultado</h2>
+    <div id="run"><div class="lp"><b id="pb"></b></div><p class="mu" id="et">Enviando…</p></div>
+    <div id="res" hidden>
+      <div class="m" id="mt"></div>
+      <div class="row" style="margin-top:12px">
+        <a class="btn" id="pdf" target="_blank" hidden><svg class="i"><use href="#dl"/></svg>Relatório PDF</a>
+        <a class="btn tn" id="gp" hidden><svg class="i"><use href="#dl"/></svg>GeoPackage</a>
+        <button class="btn ol" id="nova">Nova análise</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav class="nav" id="nav">
+  <button data-s="0" class="on"><i><svg class="i"><use href="#home"/></svg></i>Telhado</button>
+  <button data-s="1"><i><svg class="i"><use href="#grid"/></svg></i>Placa</button>
+  <button data-s="2"><i><svg class="i"><use href="#bolt"/></svg></i>Resultado</button>
+</nav>
+
+<div class="menu" id="menu" hidden>
+  <a href="/?versao=completa">Versão completa</a>
+  <button id="nova2">Nova análise</button>
+  <button id="sair">Sair</button>
+</div>
+
+<div class="lg" id="lg" hidden>
+  <h2><svg class="i logo"><use href="#sun"/></svg><span id="lt">Entrar</span></h2>
+  <label class="tf" id="nm" hidden><input id="lnome" placeholder=" " autocomplete="name"><span>Nome</span></label>
+  <label class="tf"><input id="lusr" placeholder=" " autocapitalize="none" autocomplete="username"><span>Usuário</span></label>
+  <label class="tf"><input id="lpw" type="password" placeholder=" " autocomplete="current-password"><span>Senha</span></label>
+  <button class="btn" id="lgo">Entrar</button>
+  <button class="btn tx" id="ltg">Criar conta</button>
+</div>
+<div id="sn" role="status"></div>
+
+<script>
+const $=id=>document.getElementById(id),N=v=>parseFloat(String(v).replace(',','.'))||0,F=(n,o)=>Number(n).toLocaleString('pt-BR',o),BRL=n=>F(n,{style:'currency',currency:'BRL'});
+const KITS=[['manual','Personalizado (digitar medidas)',1.94,.99,.585,0,1],['kit1','Growatt 3,72 kWp · 6x Hanersun 620W',2.18,1.10,.62,4590,3.72],['kit2','Growatt 5,58 kWp · 9x Hanersun 620W',2.18,1.10,.62,6800,5.58],['kit3','Deye Micro 2,20 kWp · 4x Risen 550W',2.22,1.13,.55,5200,2.2],['kit4','Deye 6,60 kWp · 12x Risen 550W',2.22,1.13,.55,8950,6.6],['kit5','Jinko 8,05 kWp · 14x 575W',2.28,1.13,.575,11400,8.05],['kit6','Fronius 10,35 kWp · 18x Canadian 575W',2.28,1.13,.575,16900,10.35],['kit7','Canadian 13,00 kWp · 20x 650W',2.44,1.13,.65,19500,13],['kit8','Sungrow 15,60 kWp · 24x Longi 650W',2.44,1.13,.65,23400,15.6],['kit9','Solis 22,10 kWp · 34x JA Solar 650W',2.44,1.13,.65,34800,22.1],['kit10','Deye Industrial 50,40 kWp · 72x Trina 700W',2.38,1.3,.7,68000,50.4]];
+let step=0,pid=null,geo=null,ran=false,seq=0,ctrl=null,tm=null,reg=false,snT;
+const snack=m=>{const s=$('sn');s.textContent=m;s.classList.add('on');clearTimeout(snT);snT=setTimeout(()=>s.classList.remove('on'),3400)};
+async function api(u,o){const r=await fetch(u,o);let d={};try{d=await r.json()}catch(e){}if(r.status===401)showLogin();return{ok:r.ok,s:r.status,d}}
+
+/* ---------- mapa ---------- */
+const dark=matchMedia('(prefers-color-scheme:dark)').matches,EMPTY={type:'FeatureCollection',features:[]};
+const map=new maplibregl.Map({container:'map',style:'https://basemaps.cartocdn.com/gl/positron-gl-style/'.replace('positron',dark?'dark-matter':'positron')+'style.json',center:[-38.5,-12.97],zoom:10,attributionControl:{compact:true}});
+map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');
+let mapOK=false;const whenMap=f=>mapOK?f():map.once('load',f);
+map.on('load',()=>{mapOK=true;
+  map.addSource('telhados',{type:'geojson',data:EMPTY});map.addSource('placas',{type:'geojson',data:EMPTY});
+  map.addLayer({id:'tf',type:'fill',source:'telhados',paint:{'fill-color':'#F59E0B','fill-opacity':.55}});
+  map.addLayer({id:'tl',type:'line',source:'telhados',paint:{'line-color':'#B45309','line-width':1}});
+  map.addLayer({id:'pf',type:'fill',source:'placas',paint:{'fill-color':'#2563EB','fill-opacity':.9,'fill-outline-color':'#BFDBFE'}});
+});
+const setSrc=(id,d)=>whenMap(()=>map.getSource(id).setData(d));
+function bbox(g){let a=[1e9,1e9,-1e9,-1e9];(function w(c){if(typeof c[0]==='number'){a=[Math.min(a[0],c[0]),Math.min(a[1],c[1]),Math.max(a[2],c[0]),Math.max(a[3],c[1])]}else c.forEach(w)})((g.features||[]).map(f=>f.geometry.coordinates));return a}
+const fit=g=>{const b=bbox(g);if(b[0]<1e9)whenMap(()=>map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:30,duration:600}))};
+$('hd').onclick=()=>{document.body.classList.toggle('big');setTimeout(()=>map.resize(),30)};
+
+/* ---------- navegação ---------- */
+function go(n){
+  if(n>0&&!geo)return snack('Envie o arquivo do telhado primeiro.');
+  if(n===2&&!ran)return snack('Ajuste a placa e toque em Calcular análise.');
+  step=n;document.querySelectorAll('.pane').forEach((p,i)=>p.classList.toggle('on',i===n));
+  document.querySelectorAll('#nav button').forEach((b,i)=>b.classList.toggle('on',i===n));
+  $('sheet').scrollTop=0;if(n===1)previa();
+}
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>go(+b.dataset.s));
+$('go1').onclick=()=>go(1);
+$('mb').onclick=e=>{e.stopPropagation();$('menu').hidden=!$('menu').hidden};
+document.addEventListener('click',()=>$('menu').hidden=true);
+function nova(){geo=pid=null;ran=false;seq++;$('gpkg').value=$('raster').value='';$('fn').textContent='Escolher arquivo';$('rn').textContent='+ Mapa de sol (.tif)';$('st0').hidden=true;$('go1').disabled=true;setSrc('telhados',EMPTY);setSrc('placas',EMPTY);go(0)}
+$('nova').onclick=$('nova2').onclick=nova;
+
+/* ---------- 1. telhado ---------- */
+$('raster').onchange=e=>{$('rn').textContent=e.target.files[0]?e.target.files[0].name:'+ Mapa de sol (.tif)'};
+$('gpkg').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;$('fn').textContent=f.name;ran=false;
+  const st=$('st0');st.hidden=false;st.className='chip';st.textContent='Lendo o arquivo…';$('go1').disabled=true;
+  const fd=new FormData();fd.append('file',f);const r=await api('/preview',{method:'POST',body:fd});
+  if(!r.ok||!r.d.geojson){st.textContent=r.d.erro||'Não foi possível ler o arquivo.';return}
+  geo=r.d.geojson;pid=r.d.preview_id;setSrc('telhados',geo);setSrc('placas',EMPTY);fit(geo);
+  st.className='chip ok';st.textContent=geo.features.length+' telhados carregados';$('go1').disabled=false;
+};
+
+/* ---------- 2. placa (prévia em lotes: todos os telhados) ---------- */
+const kit=$('kit');KITS.forEach(k=>kit.add(new Option(k[1],k[0])));
+function usaKit(){const k=KITS.find(x=>x[0]===kit.value);$('mod_l').value=k[2];$('mod_w').value=k[3];$('potencia').value=k[4];agenda()}
+kit.onchange=usaKit;
+['mod_l','mod_w','potencia'].forEach(i=>$(i).addEventListener('input',()=>{kit.value='manual'}));
+['mod_l','mod_w','potencia','espacamento','recuo','orient'].forEach(i=>$(i).addEventListener('input',agenda));
+function agenda(){clearTimeout(tm);tm=setTimeout(()=>step===1&&previa(),500)}
+const body=()=>({mod_l:$('mod_l').value,mod_w:$('mod_w').value,potencia:$('potencia').value,espacamento:$('espacamento').value,recuo:$('recuo').value,orientacao:$('orient').value});
+async function previa(){
+  if(!geo||N($('mod_l').value)<=0||N($('mod_w').value)<=0)return;
+  const my=++seq;if(ctrl)ctrl.abort();ctrl=new AbortController();
+  const b=body();if(pid)b.preview_id=pid;else b.geojson=geo;
+  let ini=0,feats=[],parcial=false;$('lp1').hidden=false;$('pb1').style.width='4%';$('sum').textContent='Calculando as placas…';
+  try{for(;;){
+    b.inicio=ini;b.ja=feats.length;
+    let r=await fetch('/preview_modulos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),signal:ctrl.signal});
+    if(r.status===404&&b.preview_id){delete b.preview_id;b.geojson=geo;r=await fetch('/preview_modulos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),signal:ctrl.signal})}
+    const d=await r.json();if(my!==seq)return;
+    if(r.status===401){showLogin();return}
+    if(!r.ok||d.erro){$('sum').textContent=d.erro||'Prévia indisponível.';$('lp1').hidden=true;return}
+    if(d.preview_id){pid=d.preview_id;b.preview_id=pid;delete b.geojson}
+    feats=feats.concat(d.geojson.features);parcial=parcial||d.parcial;
+    setSrc('placas',{type:'FeatureCollection',features:feats});
+    if(d.proximo==null)break;ini=d.proximo;
+    $('pb1').style.width=Math.max(4,100*ini/d.total_telhados)+'%';$('sum').textContent='Calculando… '+ini+' de '+d.total_telhados+' telhados · '+F(feats.length)+' placas';
+  }}catch(e){if(e.name!=='AbortError')$('sum').textContent='Prévia indisponível.';return}
+  $('lp1').hidden=true;$('sum').textContent='≈ '+F(feats.length)+' placas · '+F(feats.length*N($('potencia').value),{maximumFractionDigits:1})+' kWp'+(parcial?' (prévia parcial)':'');
+}
+
+/* ---------- 3. análise ---------- */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+$('calc').onclick=async()=>{
+  const f=$('gpkg').files[0];if(!f)return snack('Envie o arquivo do telhado.');
+  seq++;if(ctrl)ctrl.abort();const k=KITS.find(x=>x[0]===kit.value),b=body(),fd=new FormData();
+  fd.append('gpkg',f);if($('raster').files[0])fd.append('raster',$('raster').files[0]);
+  Object.entries(b).forEach(([a,v])=>fd.append(a,v));
+  fd.append('preco_kit',k[5]);fd.append('kwp_kit',k[6]);fd.append('modulos_manuais','[]');fd.append('quantidade_modulos',-1);
+  ran=true;$('run').hidden=false;$('res').hidden=true;$('t2').textContent='Calculando…';$('pb').style.width='3%';$('et').textContent='Enviando…';go(2);
+  try{
+    const r=await api('/processar',{method:'POST',body:fd});if(!r.d.job_id)throw new Error(r.d.erro||'Falha ao iniciar a análise.');
+    for(;;){await sleep(1200);const s=(await api('/processar_status/'+r.d.job_id)).d;
+      if(s.status==='error')throw new Error(s.erro||'Falha no processamento.');
+      if(s.status==='done'){fim(s);return}
+      $('pb').style.width=Math.max(3,s.progresso||0)+'%';$('et').textContent=(s.etapa||'Processando…')+(s.total?' ('+s.feitos+'/'+s.total+')':'');}
+  }catch(e){ran=false;snack(e.message);go(1)}
+};
+function fim(d){
+  const J=x=>typeof x==='string'?JSON.parse(x):x;
+  if(d.geojson_placas)setSrc('placas',J(d.geojson_placas));if(d.geojson_predios)setSrc('telhados',J(d.geojson_predios));
+  $('t2').textContent='Resultado';$('run').hidden=true;$('res').hidden=false;
+  const m=[['Placas',F(d.total_modulos)+' un'],['Potência',F(d.total_potencia)+' kWp'],['Energia por ano',F(d.energia_total)+' kWh'],['Receita por ano',BRL(d.receita_ano)],['Retorno',d.payback==='N/A'?'—':d.payback+' anos'],['CO₂ evitado',F(d.co2_ev)+' kg/ano']];
+  if(d.investimento_estimado>0)m.push(['Investimento',BRL(d.investimento_estimado)]);
+  $('mt').innerHTML=m.map((x,i)=>'<div'+(i===0?' class="w"':'')+'><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('');
+  const pdf=$('pdf'),gp=$('gp');pdf.hidden=!d.relatorio_pdf;if(d.relatorio_pdf)pdf.href='/uploads/'+d.relatorio_pdf;gp.hidden=!d.arquivo;if(d.arquivo){gp.href='/uploads/'+d.arquivo;gp.setAttribute('download','')}
+  if(d.aviso)snack(d.aviso);
+}
+
+/* ---------- conta ---------- */
+function showLogin(){$('lg').hidden=false}
+function modo(r){reg=r;$('nm').hidden=!r;$('lt').textContent=r?'Criar conta':'Entrar';$('lgo').textContent=r?'Criar conta':'Entrar';$('ltg').textContent=r?'Já tenho conta':'Criar conta'}
+$('ltg').onclick=()=>modo(!reg);
+$('lgo').onclick=async()=>{
+  const u=$('lusr').value.trim(),s=$('lpw').value;if(!u||!s)return snack('Informe usuário e senha.');
+  if(reg){const r=await api('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:$('lnome').value,usuario:u,senha:s})});if(!r.ok)return snack(r.d.erro||'Não foi possível criar a conta.')}
+  const r=await api('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario:u,senha:s})});
+  if(!r.ok)return snack(r.d.erro||'Usuário ou senha inválidos.');$('lg').hidden=true;$('lpw').value='';
+};
+$('sair').onclick=async()=>{await api('/api/auth/logout',{method:'POST'});nova();showLogin()};
+usaKit();api('/api/auth/me');
+</script>
+</body>
+</html>{% endraw %}
