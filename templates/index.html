@@ -1126,7 +1126,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
         <button class="portal-btn" onclick="logoutPortal()">Sair</button>
       </div>
     </div>
-    <div class="portal-banner"><div><span class="pb-chip">☀ Energia solar para todos</span><h1>Planeje o telhado, <span>descubra a economia.</span></h1><p>Escolha um projeto ou comece um novo: envie o desenho do telhado, escolha a placa e veja o resultado em poucos passos.</p><button class="portal-btn primary" onclick="novoProjeto()">＋ Começar novo projeto</button><div class="pb-trust"><span>📁 SIG 2D</span><span>🧊 Malha 3D</span><span>✏️ Desenho livre</span><span>📄 Relatório em PDF</span></div></div><div data-scene="wide" id="pbScene"></div></div>
+    <div class="portal-banner"><div><span class="pb-chip">☀ Energia solar para todos</span><h1>Planeje o telhado, <span>descubra a economia.</span></h1><p>Escolha um projeto ou crie um novo no cartão abaixo: envie o desenho do telhado, escolha a placa e veja o resultado em poucos passos.</p><div class="pb-trust"><span>📁 SIG 2D</span><span>🧊 Malha 3D</span><span>✏️ Desenho livre</span><span>📑 Relatório técnico</span></div></div><div data-scene="wide" id="pbScene"></div></div>
     <div class="portal-grid">
       <div class="portal-stat"><div class="ps-ico ps-a"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div><div class="label">Projetos</div><div class="value" id="statProjects">0</div><div class="sub">Seus projetos salvos</div></div>
       <div class="portal-stat"><div class="ps-ico ps-b"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></div><div class="label">Análises</div><div class="value" id="statAnalyses">0</div><div class="sub">Processamentos realizados</div></div>
@@ -1134,7 +1134,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
       <div class="portal-stat"><div class="ps-ico ps-d"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><div class="label">Último acesso</div><div class="value" id="statLast" style="font-size:1.15rem">—</div><div class="sub">atividade da conta</div></div>
     </div>
     <div class="projects-panel">
-      <div class="projects-head"><div><h3>Meus projetos</h3><p>Crie, retome e organize seus estudos fotovoltaicos.</p></div><button class="portal-btn primary" onclick="novoProjeto()">＋ Novo projeto</button></div>
+      <div class="projects-head"><div><h3>Meus projetos</h3><p>Crie, retome e organize seus estudos fotovoltaicos.</p></div></div>
       <div id="projectGrid" class="project-grid"></div>
     </div>
     <section class="howto" aria-label="Passo a passo">
@@ -1149,7 +1149,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
         <div class="hw-arrow" style="--k:1"><svg viewBox="0 0 46 24" aria-hidden="true"><path d="M4 12h34M30 4l9 8-9 8"/></svg></div>
         <div class="hw-step" style="--k:2"><span class="num">3</span>
           <svg viewBox="0 0 130 96" aria-hidden="true"><rect x="8" y="8" width="114" height="80" rx="10" fill="#fffbeb"/><circle cx="102" cy="26" r="9" fill="#fbbf24"/><g fill="#10b981"><rect class="hw-bar" x="24" y="52" width="14" height="28" rx="3"/><rect class="hw-bar" style="animation-delay:.2s" x="44" y="42" width="14" height="38" rx="3"/><rect class="hw-bar" style="animation-delay:.4s" x="64" y="32" width="14" height="48" rx="3"/><rect class="hw-bar" style="animation-delay:.6s" x="84" y="24" width="14" height="56" rx="3" fill="#f59e0b"/></g></svg>
-          <h4>Veja a economia</h4><p>Geração, payback e relatório em PDF.</p></div>
+          <h4>Veja a economia</h4><p>Geração, payback e relatório técnico.</p></div>
       </div>
     </section>
     <div id="adminDashboard"><div class="admin-panel"><h3>Controle da plataforma</h3><p>Visão administrativa de utilização do SOLaje.</p><div class="admin-grid"><div class="admin-kpi"><small>Usuários</small><strong id="admUsers">0</strong></div><div class="admin-kpi"><small>Projetos</small><strong id="admProjects">0</strong></div><div class="admin-kpi"><small>Análises</small><strong id="admAnalyses">0</strong></div><div class="admin-kpi"><small>Função líder</small><strong id="admTopFunction">—</strong></div></div><div class="admin-table"><table><thead><tr><th>Usuário</th><th>Projetos</th><th>Análises</th><th>Último acesso</th></tr></thead><tbody id="admUsersTable"></tbody></table></div></div></div>
@@ -1316,7 +1316,6 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                                 
                                 <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
                                     <a id="downloadLink" href="#" class="btn btn-outline-secondary btn-sm fw-bold px-3" download style="border-radius: 50px;">Baixar Geometria Original</a>
-                                    <a id="downloadPdf" href="#" class="btn btn-outline-danger btn-sm fw-bold px-3" download style="border-radius: 50px;">📄 Baixar Relatório PDF</a>
                                     <a id="openMap" href="#" target="_blank" class="btn btn-outline-primary btn-sm fw-bold px-3" style="border-radius: 50px;">🗺️ Dashboard 3D Web</a>
                                     <button type="button" id="btnRelatorioSolaje" class="btn btn-sm fw-bold px-3 btn-solaje-report" onclick="gerarRelatorioSolaje()">📑 Relatório Técnico SOLaje</button>
                                 </div>
@@ -1336,9 +1335,9 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                         <div class="steps" id="steps"><div class="st on" data-s="1"><b>1</b>Origem do telhado</div><div class="st" data-s="2"><b>2</b>Placa e medidas</div><div class="st" data-s="3"><b>3</b>Resultado</div></div>
                         <div class="dica" id="dica"><span class="ico" id="dicaIco">📁</span><span id="dicaTxt"></span></div>
                         <div class="custom-tabs">
-                            <div class="custom-tab active" id="tab-geo" onclick="switchTab('geo')">📁 Arquivo SIG</div>
+                            <div class="custom-tab active" id="tab-draw" onclick="switchTab('draw')">✏️ Desenho Livre</div>
+                            <div class="custom-tab" id="tab-geo" onclick="switchTab('geo')">📁 Arquivo SIG</div>
                             <div class="custom-tab" id="tab-3d" onclick="switchTab('3d')">🧊 Malha 3D</div>
-                            <div class="custom-tab" id="tab-draw" onclick="switchTab('draw')">✏️ Desenho Livre</div>
                             <div class="custom-tab" id="tab-tec" onclick="switchTab('tec')">⚙️ Parâmetros</div>
                         </div>
 
@@ -1348,7 +1347,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                             <input type="hidden" name="kwp_kit" id="kwp_kit" value="1">
                             <input type="hidden" name="fator_sombreamento" id="fator_sombreamento" value="0">
 
-                            <div id="pane-geo" class="form-pane active">
+                            <div id="pane-geo" class="form-pane">
                                 <div class="form-group">
                                     <label class="form-label" for="gpkg">1. Mapa de Telhados (GeoPackage .gpkg, GeoJSON .geojson ou Shapefile .zip) *</label>
                                     <div class="file-upload-wrapper" id="gpkg-wrapper">
@@ -1443,10 +1442,9 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                                 <div class="pane-end"></div>
                             </div>
 
-                            <div id="pane-draw" class="form-pane">
+                            <div id="pane-draw" class="form-pane active">
                                 <div class="alert alert-info" style="font-size: 0.85rem; padding: 10px; border-radius: 8px; background-color: #e0f2fe; border: 1px solid #0ea5e9; color: #0369a1;">
-                                    <strong>Desenho Direto via Satélite:</strong> Utilize a ferramenta de polígono para desenhar. <br>
-                                    <b>Dica de Ouro:</b> Clique com o <b>botão direito</b> para fechar o polígono perfeitamente sem errar o clique final.
+                                    <strong>Desenhe o telhado no mapa:</strong> clique nos cantos e use o <b>botão direito</b> para fechar o polígono.
                                 </div>
 
                                 <div class="form-group mb-3">
@@ -1558,7 +1556,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
     <script>
-        let modoAnaliseAtivo = 'geo'; 
+        let modoAnaliseAtivo = 'draw'; 
         
         let map;
         let mapReady = false;
@@ -2885,7 +2883,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                         document.getElementById('resCusto').textContent = data.investimento_estimado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
                     } else document.getElementById('custoWrapper').style.display = "none";
 
-                    document.getElementById('downloadPdf').href = `/uploads/${data.relatorio_pdf}`; 
+                    
                     
                     if(data.arquivo) {
                         document.getElementById('downloadLink').style.display = 'inline-block';
@@ -3176,7 +3174,7 @@ async function novoProjeto() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ nome, descricao: 'Novo estudo fotovoltaico' })
     });
-    abrirWorkspace(d.project.id);
+    abrirWorkspace(d.project.id, nome);
   } catch (e) { alert(e.message); }
 }
 
@@ -3193,6 +3191,7 @@ function abrirWorkspace(id, nome) {
   document.getElementById('workspaceShell').style.display = 'block';
   document.getElementById('workspaceProjectName').textContent = nome || 'Novo projeto';
   window.scrollTo(0, 0);
+  try { switchTab('draw'); } catch (e) {}
 }
 
 function voltarDashboard() {
@@ -3204,15 +3203,20 @@ function voltarDashboard() {
 async function salvarProjetoAtual() {
   if (!currentProjectId) { alert('Crie ou abra um projeto primeiro.'); return; }
   try {
-    const nome = await pedirNomeProjeto({ titulo: 'Salvar projeto', sub: 'Confirme o nome antes de salvar', valor: document.getElementById('workspaceProjectName').textContent, botao: 'Salvar' });
-    if (!nome) return;
+    let nome = (document.getElementById('workspaceProjectName').textContent || '').trim();
+    // o nome já foi dado ao criar o projeto: só pergunta se estiver vazio
+    if (!nome || nome === 'Novo projeto') {
+      nome = await pedirNomeProjeto({ titulo: 'Salvar projeto', sub: 'Dê um nome ao projeto antes de salvar', valor: '', botao: 'Salvar' });
+      if (!nome) return;
+    }
     const d = await apiJSON('/api/projects/' + currentProjectId, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ nome, descricao: 'Estudo fotovoltaico', resultado: window.__lastSolarResult || {} })
     });
     document.getElementById('workspaceProjectName').textContent = d.project.nome;
-    alert('Projeto salvo com sucesso.');
+    if (window.Swal) Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Projeto salvo', showConfirmButton: false, timer: 2200 });
+    else alert('Projeto salvo com sucesso.');
   } catch (e) { alert(e.message); }
 }
 
@@ -3419,7 +3423,7 @@ async function toggleAdminDashboard() {
   }
   const orig=window.switchTab; window.switchTab=function(p){ orig(p); passos(p); };
   new MutationObserver(()=>passos()).observe($('resultadoArea'),{attributes:true,attributeFilter:['style']});
-  passos('geo'); window.__passos=passos;
+  passos('draw'); window.__passos=passos;
 })();
 
 /* ===== Resetar dados: limpa arquivos, desenhos, malha 3D e resultados (mantém a placa escolhida) ===== */
@@ -4460,6 +4464,7 @@ html{font-size:14px}
   };
   const mode_ok=m=>m===window.modoAnaliseAtivoPM();
   window.pmDados=function(mode){ const S=PM[mode]; if(!S) return {qtd:-1,manual:[]}; return {qtd:S.userQtd===null?-1:autoN(mode),manual:S.manual.map(f=>({type:'Feature',properties:{},geometry:f.geometry}))}; };
+  window.pmContagem=function(mode){ const S=PM[mode]; if(!S) return null; return {auto:autoN(mode),manual:S.manual.length,tem:!!(S.hasPreview||S.manual.length)}; };
   window.pmReset=function(mode){
     (mode?[mode]:['geo','draw']).forEach(k=>{
       const S=PM[k]; const was=S.active; if(was) sair(k);
@@ -4492,6 +4497,112 @@ html{font-size:14px}
   montar();
 })();
 
+</script>
+
+<style id="solaje-compacto">
+/* ===== SOLaje: painel direito numa tela só ===== */
+.calculator-card{padding:14px 18px 16px!important}
+.calc-header{margin-bottom:6px!important;padding-bottom:0!important}
+.calc-header h3{font-size:1.1rem!important;margin-bottom:0!important}
+.calc-header p{display:none!important}
+.steps{margin-bottom:8px!important}
+.steps .st{padding:5px 8px!important}
+.dica{padding:7px 10px!important;margin-bottom:8px!important;font-size:.78rem!important;gap:9px!important}
+.dica .ico{width:30px!important;height:30px!important;font-size:1.05rem!important}
+.custom-tabs{margin-bottom:8px!important;padding:3px!important}
+.custom-tab{padding:6px 4px!important}
+.form-group{margin-bottom:8px!important}
+.file-upload-wrapper{height:38px!important}
+#mapDraw{height:clamp(190px,30vh,290px)!important}
+#mapPreview{max-height:clamp(190px,30vh,290px)!important}
+.pm-hint{display:none!important}
+.pm-box{margin-top:6px!important;padding:6px 10px!important}
+.pm-status:empty{display:none}
+.pvinfo{display:none!important}
+#pane-draw.active{display:flex;flex-direction:column}
+#pane-draw>.alert{order:0;margin:0 0 6px!important;padding:5px 10px!important;font-size:.76rem!important}
+#pane-draw>#mapDraw{order:1}
+#pane-draw>.pm-box{order:2}
+#pane-draw>.d-flex{order:3;margin-top:6px!important}
+#pane-draw>.d-flex .btn{padding:4px 10px!important;font-size:.76rem}
+#pane-draw>.form-group{order:4;margin:6px 0 0!important}
+#pane-draw>.modbox{order:5}
+#pane-draw>.pane-end{order:9}
+#draw-info{font-size:.95rem!important}
+/* placa + ajustes lado a lado */
+.modbox{margin-top:8px!important;padding:9px 11px!important}
+.mb-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px;align-items:start}
+.mb-right{border-left:1px dashed #bbf7d0;padding-left:12px;min-width:0}
+.mb-left .form-label{font-size:.74rem!important;margin-bottom:3px!important}
+.mb-left .form-label small{display:none}
+.mb-left .manual-fields{margin-top:6px!important;padding:6px 8px!important}
+.mb-left .manual-fields .mf-title{margin-bottom:3px!important}
+.mb-left .manual-fields label{font-size:.66rem!important;margin-bottom:1px!important}
+.mb-left .mviz-host svg{max-width:84px!important;margin:3px auto 0!important}
+.mb-left .minfo{display:block;text-align:center;font-size:.68rem!important}
+.mb-left .orient{margin-top:6px!important}
+.mb-left .orient-lbl{margin-bottom:3px!important;font-size:.7rem!important}
+.mb-left .orient-lbl small{display:none}
+.mb-left .orient-seg{padding:3px!important}
+.mb-left .orient-seg button{padding:5px 3px!important;font-size:.72rem!important}
+.lay-title{font-size:.68rem;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#6b7280;margin-bottom:5px}
+#layoutBox .form-label{font-size:.72rem!important;margin-bottom:2px!important}
+#layoutBox .form-control-custom{padding:5px 8px!important;font-size:.8rem!important}
+#layoutBox .row{--bs-gutter-y:.4rem}
+.sum-box{margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sum-box>div{background:#fff;border:1px solid #fcd34d;border-radius:10px;padding:6px 8px;text-align:center}
+.sum-box small{display:block;font-size:.62rem;font-weight:800;letter-spacing:.3px;text-transform:uppercase;color:#92400e}
+.sum-box b{display:block;font-size:1.15rem;line-height:1.2;color:#b45309}
+.sum-box em{display:block;font-style:normal;font-size:.62rem;color:#6b7280;margin-top:1px}
+.sum-box.vazio b{color:#9ca3af}
+.gen-bar{margin-top:8px!important;padding:0!important;border:0!important;background:transparent!important}
+.gen-bar .btn-primary-custom{margin-top:0!important}
+.gen-title{display:none}
+@media(max-width:520px){.mb-grid{grid-template-columns:1fr}.mb-right{border-left:0;padding-left:0;border-top:1px dashed #bbf7d0;padding-top:8px}}
+</style>
+<script id="solaje-compacto-js">
+(function(){
+  const $=id=>document.getElementById(id);
+  const gb=$('genBar'); if(!gb) return;
+  // caixa com ajustes do layout + resumo (vai para dentro do bloco da placa, ao lado dela)
+  const row=gb.querySelector('.row');
+  const lay=document.createElement('div'); lay.id='layoutBox';
+  lay.innerHTML='<div class="lay-title">Ajustes do layout</div><div id="layRow"></div><div class="sum-box vazio" id="sumBox"><div><small>Placas instaladas</small><b id="sumN">0</b><em id="sumNinfo">&nbsp;</em></div><div><small>Potência total</small><b id="sumKwp">0,00 kWp</b><em id="sumPinfo">&nbsp;</em></div></div>';
+  lay.querySelector('#layRow').appendChild(row);
+  row.children[0].className='col-12'; row.children[1].className='col-6'; row.children[2].className='col-6';
+  // cada bloco de placa vira 2 colunas: [placa] | [ajustes + resumo]
+  document.querySelectorAll('.modbox').forEach(box=>{
+    if(box.querySelector('.mb-grid')) return;
+    const grid=document.createElement('div'); grid.className='mb-grid';
+    const left=document.createElement('div'); left.className='mb-left';
+    const right=document.createElement('div'); right.className='mb-right';
+    while(box.firstChild) left.appendChild(box.firstChild);
+    grid.appendChild(left); grid.appendChild(right); box.appendChild(grid);
+  });
+  function colocar(){
+    const pane=document.querySelector('.form-pane.active'); if(!pane) return;
+    const slot=pane.querySelector('.mb-right'); if(slot&&lay.parentElement!==slot) slot.appendChild(lay);
+  }
+  const o=window.switchTab; window.switchTab=function(p){ o(p); colocar(); };
+  colocar();
+
+  // resumo ao vivo: placas instaladas e potência total
+  const fmt=(n,d)=>Number(n).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+  function atualizar(){
+    let n=null, nota='';
+    const modo=window.modoAnaliseAtivoPM?window.modoAnaliseAtivoPM():'draw';
+    if(modo==='3d'){ try{ if(groupPlacas3D&&groupPlacas3D.children.length) n=groupPlacas3D.children.length; }catch(e){} }
+    else if(window.pmContagem){ const c=window.pmContagem(modo); if(c&&c.tem){ n=c.auto+c.manual; nota=c.manual?(c.auto+' auto + '+c.manual+' manuais'):'automáticas'; } }
+    if(n===null){ const r=window.__lastSolarResult; if(r&&r.sucesso&&r.total_modulos!=null&&!document.querySelector('.pm-box .pm-count:not(:empty)')){ if(modo!=='3d') n=Number(r.total_modulos); nota='último resultado'; } }
+    const pot=parseFloat(String(($('potencia')||{}).value).replace(',','.'))||0;
+    const box=$('sumBox'); if(!box) return;
+    if(n===null||!isFinite(n)){ box.classList.add('vazio'); $('sumN').textContent='0'; $('sumKwp').textContent='0,00 kWp'; $('sumNinfo').innerHTML='&nbsp;'; $('sumPinfo').innerHTML='&nbsp;'; return; }
+    box.classList.remove('vazio');
+    $('sumN').textContent=fmt(n,0); $('sumKwp').textContent=fmt(n*pot,2)+' kWp';
+    $('sumNinfo').textContent=nota||'\u00A0'; $('sumPinfo').textContent=fmt(n,0)+' × '+Math.round(pot*1000)+' Wp';
+  }
+  setInterval(atualizar,400); atualizar();
+})();
 </script>
 </body>
 </html>
