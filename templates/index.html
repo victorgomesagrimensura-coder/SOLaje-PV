@@ -642,6 +642,29 @@
 .minfo{display:block;text-align:center;font-weight:700;color:#065f46}
 @media(max-width:520px){.steps .st{font-size:.68rem;padding:6px}.ws-actions .portal-btn{padding:8px 10px;font-size:.8rem}}
 
+/* ===== Celular: cabeçalho do projeto (voltar + título + ações) estava sobrepondo a navbar de baixo.
+   Agora empilha em duas linhas, com altura previsível, e a navbar/hero são empurrados para o novo tamanho. ===== */
+@media(max-width:600px){
+  .workspace-top{
+    height:auto;
+    min-height:96px;
+    flex-wrap:wrap;
+    align-content:center;
+    row-gap:8px;
+    padding:10px 14px;
+  }
+  .workspace-title{flex:1 1 100%;min-width:0;gap:8px}
+  .workspace-title button{padding:7px 10px;font-size:.8rem;flex:none}
+  .workspace-title>div{min-width:0;overflow:hidden}
+  .workspace-title strong{font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+  .workspace-title small{font-size:.68rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+  .ws-actions{flex:1 1 100%;justify-content:flex-end}
+  .ws-actions .portal-btn{padding:6px 9px;font-size:.72rem}
+  .workspace-body{padding-top:112px}
+  .original-app .navbar-custom{top:112px}
+  .original-app .hero-section{padding-top:164px}
+}
+
 /* ================= VISUAL v3: dashboard e formulário ================= */
 .scene{width:100%;height:auto;display:block;filter:drop-shadow(0 18px 28px rgba(0,0,0,.35))}
 .scene .tw{animation:sc-tw 2.6s ease-in-out infinite}.scene .d2{animation-delay:.8s}.scene .d3{animation-delay:1.6s}
