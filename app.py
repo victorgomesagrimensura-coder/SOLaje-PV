@@ -774,7 +774,24 @@ def _partes_poligonais(geom):
         return partes
     return []
 
-def _otimizar_poligono(pol, mod_l, mod_w, espacamento, offset_steps, max_caixas):
+def _normalizar_orientacao(valor):
+    v = str(valor or 'auto').strip().lower()
+    return v if v in ('auto', 'vertical', 'horizontal') else 'auto'
+
+def _combinacoes_orientacao(ang_base, mod_l, mod_w, orientacao):
+    """Orientação em relação à maior aresta do telhado: 'horizontal' = lado maior do módulo paralelo a ela;
+    'vertical' = lado maior perpendicular; 'auto' testa tudo e fica com o melhor encaixe."""
+    maior, menor = max(mod_l, mod_w), min(mod_l, mod_w)
+    if orientacao == 'horizontal':
+        return [(ang_base, maior, menor), (ang_base + 90, menor, maior)]
+    if orientacao == 'vertical':
+        return [(ang_base, menor, maior), (ang_base + 90, maior, menor)]
+    return [
+        (ang_base, mod_l, mod_w), (ang_base + 90, mod_l, mod_w),
+        (ang_base, mod_w, mod_l), (ang_base + 90, mod_w, mod_l),
+    ]
+
+def _otimizar_poligono(pol, mod_l, mod_w, espacamento, offset_steps, max_caixas, orientacao='auto'):
     if pol.area < mod_l * mod_w:
         return []
     centro = pol.centroid
@@ -783,10 +800,7 @@ def _otimizar_poligono(pol, mod_l, mod_w, espacamento, offset_steps, max_caixas)
     cache = {}   # cada ângulo gira e "prepara" o polígono uma única vez (antes eram 4 vezes)
 
     melhor_n, melhor = 0, None
-    combinacoes = [
-        (ang_base, mod_l, mod_w), (ang_base + 90, mod_l, mod_w),
-        (ang_base, mod_w, mod_l), (ang_base + 90, mod_w, mod_l),
-    ]
+    combinacoes = _combinacoes_orientacao(ang_base, mod_l, mod_w, orientacao)
     for ang, l, w in combinacoes:
         if ang not in cache:
             rot = rotate(pol, -ang, origin=(cx, cy), use_radians=False)
@@ -807,7 +821,7 @@ def _otimizar_poligono(pol, mod_l, mod_w, espacamento, offset_steps, max_caixas)
     return _caixas_para_poligonos(xs, ys, l, w, ang, cx, cy)
 
 def otimizar_telhado(geometria, mod_l, mod_w, espacamento, recuo=0.0, offset_steps=5,
-                     max_caixas=MAX_CAIXAS_POR_COMBINACAO):
+                     max_caixas=MAX_CAIXAS_POR_COMBINACAO, orientacao='auto'):
     """Encaixa módulos em um telhado (Polygon ou MultiPolygon). Retorna lista de polígonos."""
     if geometria is None or geometria.is_empty:
         return []
@@ -815,7 +829,7 @@ def otimizar_telhado(geometria, mod_l, mod_w, espacamento, recuo=0.0, offset_ste
     pol = base.buffer(-recuo) if recuo else base
     modulos = []
     for parte in _partes_poligonais(pol):
-        modulos.extend(_otimizar_poligono(parte, mod_l, mod_w, espacamento, offset_steps, max_caixas))
+        modulos.extend(_otimizar_poligono(parte, mod_l, mod_w, espacamento, offset_steps, max_caixas, orientacao))
     return modulos
 
 def gerar_modulos_offset(polygon, angle, mod_l, mod_w, espacamento, offset_steps=5):
@@ -902,7 +916,8 @@ def _validar_vetor(gdf):
     return gdf
 
 def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, potencia,
-                        raster_irradiancia_path=None, progresso=None, prazo_s=PRAZO_OTIMIZACAO_S, info=None, tempos=None):
+                        raster_irradiancia_path=None, progresso=None, prazo_s=PRAZO_OTIMIZACAO_S, info=None, tempos=None,
+                        orientacao='auto'):
     if tempos is None:
         tempos = {}
     with cronometrar(tempos, '1_leitura_vetor'):
@@ -938,7 +953,7 @@ def executar_otimizacao(geopackage_path, mod_l, mod_w, espacamento, recuo, poten
             modo_rapido_n += 1
         _t0 = time.perf_counter()
         melhor_modulos = otimizar_telhado(geometria, mod_l, mod_w, espacamento, recuo,
-                                          offset_steps=passos)
+                                          offset_steps=passos, orientacao=orientacao)
         _dt = time.perf_counter() - _t0
         if _dt > 0.05:
             try:
@@ -1158,7 +1173,19 @@ def processar_draw_livre():
         preco_kit_base = float(request.form.get('preco_kit', 0) or 0)
         kwp_kit_base = float(request.form.get('kwp_kit', 1) or 1)
 
-        total_modulos = calcular_paineis_no_mesh_3d(area_desenhada, 0, mod_l, mod_w, espacamento)
+        recuo = float(request.form.get('recuo', 0) or 0)
+        orientacao = _normalizar_orientacao(request.form.get('orientacao'))
+        total_modulos = None
+        try:   # mesmo otimizador da prévia: o número final bate com as placas vistas no mapa
+            gj = json.loads(geojson_text)
+            feats = gj.get('features') if isinstance(gj, dict) else gj
+            gdf_draw = _validar_vetor(gpd.GeoDataFrame.from_features(feats, crs='EPSG:4326'))
+            total_modulos = sum(len(otimizar_telhado(g, mod_l, mod_w, espacamento, recuo, orientacao=orientacao))
+                                for g in gdf_draw.geometry)
+        except Exception:
+            app.logger.exception('Falha ao otimizar o desenho livre; usando estimativa por área')
+        if total_modulos is None:
+            total_modulos = calcular_paineis_no_mesh_3d(area_desenhada, 0, mod_l, mod_w, espacamento)
         total_potencia = round(total_modulos * potencia, 2)
         pr_ajustado = PR_BASE
         energia_total_gerada = total_potencia * IRRADIANCIA_PADRAO_KWH_M2_ANO * pr_ajustado
@@ -1299,7 +1326,7 @@ def _calcular_resultado_sig(gpkg_path, raster_path, run_id, P, etapa, progresso_
         recuo=recuo_valor,
         potencia=P['potencia'],
         raster_irradiancia_path=raster_path,
-        progresso=progresso_telhados, info=info, tempos=tempos
+        progresso=progresso_telhados, info=info, tempos=tempos, orientacao=P.get('orientacao', 'auto')
     )
     
     preco_kit_base = P['preco_kit']
@@ -1473,6 +1500,7 @@ def preview_modulos():
         return jsonify({'erro': 'Parâmetros inválidos.'}), 400
     with _PREV_LOCK:
         gdf = _PREV_CACHE.get(d.get('preview_id'))
+        orientacao = _normalizar_orientacao(d.get('orientacao'))
     try:
         if gdf is None:
             gj = d.get('geojson')
@@ -1487,7 +1515,7 @@ def preview_modulos():
                 if idx >= 150 or len(mods) > 6000 or time.monotonic() - ini > 6.0:
                     parcial = True
                     break
-                ms = otimizar_telhado(geom, mod_l, mod_w, esp, recuo, offset_steps=passos)
+                ms = otimizar_telhado(geom, mod_l, mod_w, esp, recuo, offset_steps=passos, orientacao=orientacao)
                 alt = 3.0
                 if 'altura' in gdf.columns:
                     try:
@@ -1526,6 +1554,7 @@ def processar():
             'potencia': float(request.form.get('potencia', 0.585)),
             'preco_kit': float(request.form.get('preco_kit', 0) or 0),
             'kwp_kit': float(request.form.get('kwp_kit', 1) or 1),
+            'orientacao': _normalizar_orientacao(request.form.get('orientacao')),
         }
     except ValueError:
         return jsonify({"erro": "Parâmetros numéricos inválidos. Revise comprimento, largura, potência, espaçamento e recuo."}), 400
