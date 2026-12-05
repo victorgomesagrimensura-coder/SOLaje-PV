@@ -1098,8 +1098,13 @@ def processar_mesh_3d():
         kwp_kit_base = float(dados.get('kwp_kit', 1))
 
         total_modulos_calculado = calcular_paineis_no_mesh_3d(area_desenhada, inclinação, mod_l, mod_w, espacamento)
-        paineis_renderizados = int(float(dados.get('paineis_renderizados', 0) or 0))
-        total_modulos = paineis_renderizados if paineis_renderizados > 0 else total_modulos_calculado
+        # Se o navegador enviou a quantidade escolhida no slider, respeita inclusive zero.
+        # Só usa a estimativa por área quando o campo não foi enviado por versões antigas do cliente.
+        if 'paineis_renderizados' in dados:
+            paineis_renderizados = max(0, int(float(dados.get('paineis_renderizados', 0) or 0)))
+            total_modulos = paineis_renderizados
+        else:
+            total_modulos = total_modulos_calculado
         total_potencia = round(total_modulos * potencia, 2)
 
         fator_orientacao = math.cos(math.radians(max(0, azimute - 180))) if azimute > 0 else 1.0
@@ -1175,6 +1180,12 @@ def processar_draw_livre():
 
         recuo = float(request.form.get('recuo', 0) or 0)
         orientacao = _normalizar_orientacao(request.form.get('orientacao'))
+        manual_text = request.form.get('modulos_manuais', '[]')
+        try:
+            manual_features = json.loads(manual_text) if manual_text else []
+            if not isinstance(manual_features, list): manual_features = []
+        except Exception:
+            manual_features = []
         total_modulos = None
         try:   # mesmo otimizador da prévia: o número final bate com as placas vistas no mapa
             gj = json.loads(geojson_text)
@@ -1182,6 +1193,17 @@ def processar_draw_livre():
             gdf_draw = _validar_vetor(gpd.GeoDataFrame.from_features(feats, crs='EPSG:4326'))
             total_modulos = sum(len(otimizar_telhado(g, mod_l, mod_w, espacamento, recuo, orientacao=orientacao))
                                 for g in gdf_draw.geometry)
+            limite_qtd = int(float(request.form.get('quantidade_modulos', -1) or -1))
+            if limite_qtd >= 0: total_modulos = min(total_modulos, limite_qtd)
+            # Os módulos posicionados manualmente são contabilizados apenas se estiverem
+            # inteiramente dentro de algum telhado do desenho recebido.
+            for feat in manual_features:
+                try:
+                    geom_manual = shapely.geometry.shape(feat.get('geometry'))
+                    if not geom_manual.is_empty and any(roof.buffer(1e-6).covers(geom_manual) for roof in gdf_draw.geometry):
+                        total_modulos += 1
+                except Exception:
+                    continue
         except Exception:
             app.logger.exception('Falha ao otimizar o desenho livre; usando estimativa por área')
         if total_modulos is None:
@@ -1328,6 +1350,53 @@ def _calcular_resultado_sig(gpkg_path, raster_path, run_id, P, etapa, progresso_
         raster_irradiancia_path=raster_path,
         progresso=progresso_telhados, info=info, tempos=tempos, orientacao=P.get('orientacao', 'auto')
     )
+    # A barra de quantidade limita os módulos automáticos sem alterar o cálculo do máximo possível.
+    limite_qtd = P.get('quantidade_modulos', -1)
+    if limite_qtd is not None and int(limite_qtd) >= 0 and len(modulos_gdf) > int(limite_qtd):
+        modulos_gdf = modulos_gdf.iloc[:int(limite_qtd)].copy()
+        if 'id_telhado' in modulos_gdf.columns:
+            contagens = modulos_gdf.groupby('id_telhado').size()
+            telhados['num_modulos'] = [int(contagens.get(i, 0)) for i in telhados.index]
+        else:
+            telhados['num_modulos'] = 0
+        telhados['pot_kWp'] = telhados['num_modulos'] * P['potencia']
+        total_modulos = len(modulos_gdf)
+        total_potencia = round(total_modulos * P['potencia'], 2)
+    # Acrescenta módulos posicionados manualmente no mapa, preservando o CRS métrico do SIG.
+    manual_features = P.get('modulos_manuais') or []
+    if manual_features:
+        try:
+            manual_gdf = gpd.GeoDataFrame.from_features(manual_features, crs='EPSG:4326')
+            manual_gdf = manual_gdf.set_geometry('geometry').to_crs(telhados.crs)
+            manual_gdf = manual_gdf[manual_gdf.geometry.notna() & ~manual_gdf.geometry.is_empty].copy()
+            if not manual_gdf.empty and not telhados.empty:
+                # Valida contenção no servidor e associa cada módulo ao telhado correspondente.
+                indices_validos, ids_telhado, alturas = [], [], []
+                for midx, geom_manual in manual_gdf.geometry.items():
+                    encontrado = None
+                    for ridx, roof in telhados.geometry.items():
+                        if roof.buffer(1e-6).covers(geom_manual):
+                            encontrado = ridx; break
+                    if encontrado is not None:
+                        indices_validos.append(midx); ids_telhado.append(encontrado)
+                        alturas.append(float(telhados.loc[encontrado].get('altura', 3.0) or 3.0))
+                manual_gdf = manual_gdf.loc[indices_validos].copy()
+                if not manual_gdf.empty:
+                    manual_gdf['id_telhado'] = ids_telhado
+                    manual_gdf['altura'] = alturas
+                    modulos_gdf = gpd.GeoDataFrame(pd.concat([modulos_gdf, manual_gdf[['id_telhado','altura','geometry']]], ignore_index=True), geometry='geometry', crs=telhados.crs)
+                    for ridx, n_manual_roof in pd.Series(ids_telhado).value_counts().items():
+                        telhados.loc[ridx, 'num_modulos'] = int(telhados.loc[ridx, 'num_modulos']) + int(n_manual_roof)
+                        telhados.loc[ridx, 'pot_kWp'] = float(telhados.loc[ridx, 'pot_kWp']) + int(n_manual_roof) * P['potencia']
+                    n_manual = len(manual_gdf)
+                    total_modulos += n_manual
+                    total_potencia = round(total_potencia + n_manual * P['potencia'], 2)
+                    # Atualiza também o GeoPackage final para que o download corresponda ao mapa e ao relatório.
+                    telhados.to_file(resultado_path, layer='telhados_com_potencial', driver='GPKG', mode='w')
+                    if not modulos_gdf.empty:
+                        modulos_gdf.to_file(resultado_path, layer='modulos_encaixados', driver='GPKG', mode='a')
+        except Exception:
+            app.logger.exception('Não foi possível incorporar todos os módulos manuais no resultado SIG')
     
     preco_kit_base = P['preco_kit']
     kwp_kit_base = P['kwp_kit']
@@ -1555,6 +1624,8 @@ def processar():
             'preco_kit': float(request.form.get('preco_kit', 0) or 0),
             'kwp_kit': float(request.form.get('kwp_kit', 1) or 1),
             'orientacao': _normalizar_orientacao(request.form.get('orientacao')),
+            'modulos_manuais': json.loads(request.form.get('modulos_manuais', '[]') or '[]'),
+            'quantidade_modulos': int(float(request.form.get('quantidade_modulos', -1) or -1)),
         }
     except ValueError:
         return jsonify({"erro": "Parâmetros numéricos inválidos. Revise comprimento, largura, potência, espaçamento e recuo."}), 400
