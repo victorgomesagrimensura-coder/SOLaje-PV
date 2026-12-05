@@ -979,8 +979,8 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
     radial-gradient(900px 520px at 10% -10%,rgba(243,157,23,.20),transparent 60%),
     linear-gradient(135deg,rgba(6,20,35,.95),rgba(8,62,52,.90)),
     url('https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?q=80&w=2200&auto=format&fit=crop') center/cover no-repeat fixed}
-.auth-shell{margin:auto;grid-template-columns:1.08fr .92fr;border-radius:30px;background:#fff;border:0;
-  box-shadow:0 40px 110px rgba(0,0,0,.5);backdrop-filter:none;animation:sl-rise .6s cubic-bezier(.2,.8,.2,1) both}
+.auth-shell{margin:auto;grid-template-columns:1.08fr .92fr;border-radius:30px;background:rgba(255,255,255,.14);border:0;
+  box-shadow:0 40px 110px rgba(0,0,0,.5);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);animation:sl-rise .6s cubic-bezier(.2,.8,.2,1) both}
 @keyframes sl-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 
 .auth-brand{position:relative;overflow:hidden;padding:58px 52px;min-height:660px;
@@ -1005,7 +1005,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
 .auth-feature svg{width:19px;height:19px}
 .auth-brand .credit{margin-top:30px}
 
-.auth-card{background:#fff;padding:44px 46px;display:flex;align-items:center}
+.auth-card{background:rgba(255,255,255,.86);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);padding:44px 46px;display:flex;align-items:center}
 .auth-logo{display:block;width:158px;max-width:60%;height:auto;margin:0 auto 12px}
 .auth-card h2{font-size:1.6rem;text-align:center;color:var(--sl-navy);margin:0 0 6px;letter-spacing:-.3px}
 .auth-card .muted{text-align:center;color:#6b7280;margin-bottom:24px;font-size:.93rem}
@@ -4158,7 +4158,25 @@ function resetarAgora(){
 
     return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório Técnico SOLaje — ' + esc(c.projeto) + '</title>' +
       '<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">' +
-      '<style>' + CSS + '</style></head><body>' + capa + sumario + vis + params + metod + '</body></html>';
+      '<style>' + CSS + '</style></head><body><div id="sroPages">' + capa + sumario + vis + params + metod + '</div>' +
+      /* ---------- Versão celular (Android): no PC a tela é larga o bastante e o relatório
+         aparece no tamanho normal (A4, pronto para impressão). No celular, em vez de cortar
+         ou obrigar a dar zoom, o relatório inteiro é reduzido de escala para caber na largura
+         da tela, mantendo a leitura e a rolagem verticais. ---------- */
+      '<script>(function(){' +
+      'function ajustar(){' +
+      'var wrap=document.getElementById("sroPages");var page=wrap&&wrap.querySelector(".page");if(!wrap||!page)return;' +
+      'var vw=document.documentElement.clientWidth;var pageW=page.offsetWidth;' +
+      'if(vw>=pageW+16){wrap.style.transform="";wrap.style.width="";wrap.style.margin="";document.body.style.height="";document.documentElement.style.overflowX="";return;}' +
+      'var escala=Math.max(.32,(vw-8)/pageW);' +
+      'wrap.style.width=pageW+"px";wrap.style.margin="0 auto";wrap.style.transformOrigin="top center";wrap.style.transform="scale("+escala+")";' +
+      'var altNatural=wrap.scrollHeight;document.body.style.height=Math.ceil(altNatural*escala)+"px";document.documentElement.style.overflowX="hidden";' +
+      '}' +
+      'window.addEventListener("resize",ajustar);window.addEventListener("load",ajustar);' +
+      'if(document.fonts&&document.fonts.ready)document.fonts.ready.then(ajustar);' +
+      'ajustar();setTimeout(ajustar,350);setTimeout(ajustar,1200);' +
+      '})();</script>' +
+      '</body></html>';
   }
 
   /* ---------- interface: pré-visualização + impressão ---------- */
