@@ -1224,12 +1224,21 @@ def preview():
             raise ValueError('O arquivo vetorial não possui CRS definido.')
         gdf_4326 = gdf.to_crs(epsg=4326)
         geojson_data = json.loads(gdf_4326.to_json())
-        return jsonify({"sucesso": True, "geojson": geojson_data})
+        pid = uuid.uuid4().hex[:12]
+        try:
+            _prev_guardar(pid, _validar_vetor(gdf))   # guarda o telhado já em UTM para a prévia das placas
+        except Exception:
+            pid = None
+        return jsonify({"sucesso": True, "geojson": geojson_data, "preview_id": pid})
     except Exception as e:
         return jsonify({"erro": f"Erro ao ler o arquivo espacial: {str(e)}"}), 500
     finally:
         if tmpdir:
             shutil.rmtree(tmpdir, ignore_errors=True)
+        try:
+            os.remove(filepath)   # o arquivo da prévia não é mais necessário
+        except OSError:
+            pass
 
 # =====================================================================
 # PROCESSAMENTO SIG EM SEGUNDO PLANO (com progresso real)
@@ -1437,6 +1446,65 @@ def _rodar_job_sig(job_id, gpkg_path, raster_path, run_id, P):
         _job_atualizar(job_id, status='error', erro=f'Falha no processamento SIG: {e}')
     finally:
         parar.set()
+
+# =====================================================================
+# PRÉVIA DAS PLACAS SOBRE O TELHADO (usa o mesmo otimizador, em modo rápido)
+# =====================================================================
+_PREV_CACHE = {}
+_PREV_LOCK = threading.Lock()
+_PREV_SEM = threading.Semaphore(2)
+
+def _prev_guardar(chave, gdf):
+    with _PREV_LOCK:
+        _PREV_CACHE[chave] = gdf
+        while len(_PREV_CACHE) > 2:        # poucos itens: economiza memória
+            _PREV_CACHE.pop(next(iter(_PREV_CACHE)))
+
+@app.route('/preview_modulos', methods=['POST'])
+@login_required
+def preview_modulos():
+    d = request.get_json(silent=True) or {}
+    try:
+        mod_l = float(d.get('mod_l')); mod_w = float(d.get('mod_w'))
+        esp = float(d.get('espacamento') or 0); recuo = float(d.get('recuo') or 0); pot = float(d.get('potencia') or 0)
+    except (TypeError, ValueError):
+        return jsonify({'erro': 'Parâmetros inválidos.'}), 400
+    if mod_l <= 0 or mod_w <= 0 or esp < 0 or recuo < 0:
+        return jsonify({'erro': 'Parâmetros inválidos.'}), 400
+    with _PREV_LOCK:
+        gdf = _PREV_CACHE.get(d.get('preview_id'))
+    try:
+        if gdf is None:
+            gj = d.get('geojson')
+            if not gj:
+                return jsonify({'erro': 'Envie o arquivo novamente para ver a prévia.'}), 404
+            feats = gj.get('features') if isinstance(gj, dict) else gj
+            gdf = _validar_vetor(gpd.GeoDataFrame.from_features(feats, crs='EPSG:4326'))
+        with _PREV_SEM:
+            ini = time.monotonic(); mods = []; alts = []; parcial = False
+            passos = 2 if len(gdf) <= 20 else 1
+            for idx, geom in enumerate(gdf.geometry):
+                if idx >= 150 or len(mods) > 6000 or time.monotonic() - ini > 6.0:
+                    parcial = True
+                    break
+                ms = otimizar_telhado(geom, mod_l, mod_w, esp, recuo, offset_steps=passos)
+                alt = 3.0
+                if 'altura' in gdf.columns:
+                    try:
+                        a = float(gdf['altura'].iloc[idx])
+                        alt = a if a == a else 3.0
+                    except (TypeError, ValueError):
+                        pass
+                mods.extend(ms); alts.extend([alt] * len(ms))
+        if not mods:
+            return jsonify({'sucesso': True, 'geojson': {'type': 'FeatureCollection', 'features': []},
+                            'total_modulos': 0, 'potencia_kwp': 0, 'parcial': parcial})
+        mg = gpd.GeoDataFrame({'altura': alts}, geometry=mods, crs=gdf.crs).to_crs(epsg=4326)
+        return jsonify({'sucesso': True, 'geojson': json.loads(mg.to_json()), 'total_modulos': len(mods),
+                        'potencia_kwp': round(len(mods) * pot, 2), 'parcial': parcial})
+    except Exception as e:
+        app.logger.exception('Falha na prévia de módulos')
+        return jsonify({'erro': f'Não foi possível calcular a prévia: {e}'}), 500
 
 @app.route('/processar', methods=['POST'])
 @login_required
