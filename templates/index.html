@@ -4617,5 +4617,19 @@ html{font-size:14px}
   setInterval(atualizar,400); atualizar();
 })();
 </script>
+<style id="solaje-banner-celular">
+/* Celular: o card azul da Sala de projetos vira uma coluna só e TODO o conteúdo cabe dentro dele
+   (o bloco "solaje-v6" forçava 2 colunas com mínimo de 360px e o texto era cortado). */
+@media(max-width:900px){
+  .portal-banner{grid-template-columns:minmax(0,1fr)!important;gap:10px!important;padding:20px 18px!important}
+  .portal-banner>div:first-child{min-width:0!important;padding:0!important}
+  .portal-banner h1{font-size:1.45rem!important;line-height:1.15!important;overflow-wrap:anywhere}
+  .portal-banner p{max-width:none!important;font-size:.84rem!important;margin-bottom:12px!important}
+  .pb-chip{font-size:.68rem!important}
+  .pb-trust{margin-top:10px!important;gap:6px!important}
+  .pb-trust span{padding:4px 10px!important;font-size:.7rem!important}
+  .portal-banner [data-scene]{display:none!important} /* ilustração decorativa: some no celular para o card ficar compacto */
+}
+</style>
 </body>
 </html>
