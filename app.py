@@ -12,7 +12,7 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 from functools import wraps
-from flask import Flask, render_template, request, jsonify, send_from_directory, session
+from flask import Flask, render_template, request, jsonify, send_from_directory, session, make_response
 from werkzeug.security import generate_password_hash, check_password_hash
 import psycopg2
 import psycopg2.extras
@@ -1050,9 +1050,21 @@ def healthz():
     except Exception as e:
         return jsonify({'status':'degraded','database':'error','erro':str(e)}),503
 
+_UA_MOBILE = re.compile(r'Android.*Mobile|iPhone|iPod|Windows Phone|Opera Mini|IEMobile|Mobile Safari', re.I)
+
 @app.route('/')
 def index():
-    return render_template('index.html')
+    # Celular -> templates/mobile.html (visual de app Android). Computador/tablet -> index.html.
+    # ?versao=mobile | ?versao=completa força a escolha e fica salva em cookie (link "Versão completa").
+    pedido = request.args.get('versao')
+    pref = pedido if pedido in ('mobile', 'completa') else request.cookies.get('versao')
+    if pref not in ('mobile', 'completa'):
+        pref = 'mobile' if _UA_MOBILE.search(request.headers.get('User-Agent', '')) else 'completa'
+    resp = make_response(render_template('mobile.html' if pref == 'mobile' else 'index.html'))
+    if pedido in ('mobile', 'completa'):
+        resp.set_cookie('versao', pedido, max_age=60 * 60 * 24 * 365, samesite='Lax')
+    resp.headers['Vary'] = 'User-Agent, Cookie'
+    return resp
 
 @app.route('/upload_mesh_3d', methods=['POST'])
 @login_required
@@ -1556,13 +1568,31 @@ def _prev_guardar(chave, gdf):
         while len(_PREV_CACHE) > 2:        # poucos itens: economiza memória
             _PREV_CACHE.pop(next(iter(_PREV_CACHE)))
 
+PREVIA_LOTE_S = float(os.environ.get('SOLAJE_PREVIA_LOTE_S', '3.5'))             # segundos de cálculo por requisição
+PREVIA_MAX_MODULOS = int(os.environ.get('SOLAJE_PREVIA_MAX_MODULOS', '80000'))    # proteção do navegador (só da prévia)
+
+def _modulos_geojson(mods, alts, crs):
+    """FeatureCollection compacta (7 casas decimais ~ 1 cm) para a prévia não pesar no celular."""
+    if not mods:
+        return {'type': 'FeatureCollection', 'features': []}
+    g = gpd.GeoSeries(mods, crs=crs).to_crs(epsg=4326)
+    feats = [{'type': 'Feature', 'properties': {'altura': a},
+              'geometry': {'type': 'Polygon',
+                           'coordinates': [[[round(x, 7), round(y, 7)] for x, y in p.exterior.coords]]}}
+             for p, a in zip(g.values, alts)]
+    return {'type': 'FeatureCollection', 'features': feats}
+
 @app.route('/preview_modulos', methods=['POST'])
 @login_required
 def preview_modulos():
+    """Prévia das placas EM LOTES: cada chamada calcula telhados a partir de `inicio` até esgotar PREVIA_LOTE_S
+    e devolve `proximo` (índice do próximo telhado, ou null quando acabou). O front repete até `proximo == null`,
+    então TODOS os telhados recebem placas, sem estourar timeout do servidor/proxy."""
     d = request.get_json(silent=True) or {}
     try:
         mod_l = float(d.get('mod_l')); mod_w = float(d.get('mod_w'))
         esp = float(d.get('espacamento') or 0); recuo = float(d.get('recuo') or 0); pot = float(d.get('potencia') or 0)
+        inicio = max(0, int(d.get('inicio') or 0)); ja = max(0, int(d.get('ja') or 0))
     except (TypeError, ValueError):
         return jsonify({'erro': 'Parâmetros inválidos.'}), 400
     if mod_l <= 0 or mod_w <= 0 or esp < 0 or recuo < 0:
@@ -1571,34 +1601,42 @@ def preview_modulos():
         gdf = _PREV_CACHE.get(d.get('preview_id'))
         orientacao = _normalizar_orientacao(d.get('orientacao'))
     try:
+        novo_id = None
         if gdf is None:
             gj = d.get('geojson')
             if not gj:
                 return jsonify({'erro': 'Envie o arquivo novamente para ver a prévia.'}), 404
             feats = gj.get('features') if isinstance(gj, dict) else gj
             gdf = _validar_vetor(gpd.GeoDataFrame.from_features(feats, crs='EPSG:4326'))
+            if len(gdf) > 25:                      # arquivo grande: guarda para os próximos lotes não reprocessarem o GeoJSON
+                novo_id = uuid.uuid4().hex[:12]
+                _prev_guardar(novo_id, gdf)
+        geoms = list(gdf.geometry.values)
+        total = len(geoms)
+        alturas = [3.0] * total
+        if 'altura' in gdf.columns:
+            for i, a in enumerate(gdf['altura'].tolist()):
+                try:
+                    alturas[i] = float(a) if a == a else 3.0
+                except (TypeError, ValueError):
+                    pass
+        passos = 2 if total <= 20 else 1
+        mods = []; alts = []; parcial = False; idx = inicio
         with _PREV_SEM:
-            ini = time.monotonic(); mods = []; alts = []; parcial = False
-            passos = 2 if len(gdf) <= 20 else 1
-            for idx, geom in enumerate(gdf.geometry):
-                if idx >= 150 or len(mods) > 6000 or time.monotonic() - ini > 6.0:
-                    parcial = True
+            ini = time.monotonic()
+            while idx < total:
+                if idx > inicio and time.monotonic() - ini > PREVIA_LOTE_S:
+                    break                           # fim do lote; o front pede o resto com inicio=idx
+                if ja + len(mods) > PREVIA_MAX_MODULOS:
+                    parcial = True; idx = total     # só a PRÉVIA é limitada; a análise final usa todos os telhados
                     break
-                ms = otimizar_telhado(geom, mod_l, mod_w, esp, recuo, offset_steps=passos, orientacao=orientacao)
-                alt = 3.0
-                if 'altura' in gdf.columns:
-                    try:
-                        a = float(gdf['altura'].iloc[idx])
-                        alt = a if a == a else 3.0
-                    except (TypeError, ValueError):
-                        pass
-                mods.extend(ms); alts.extend([alt] * len(ms))
-        if not mods:
-            return jsonify({'sucesso': True, 'geojson': {'type': 'FeatureCollection', 'features': []},
-                            'total_modulos': 0, 'potencia_kwp': 0, 'parcial': parcial})
-        mg = gpd.GeoDataFrame({'altura': alts}, geometry=mods, crs=gdf.crs).to_crs(epsg=4326)
-        return jsonify({'sucesso': True, 'geojson': json.loads(mg.to_json()), 'total_modulos': len(mods),
-                        'potencia_kwp': round(len(mods) * pot, 2), 'parcial': parcial})
+                ms = otimizar_telhado(geoms[idx], mod_l, mod_w, esp, recuo, offset_steps=passos, orientacao=orientacao)
+                mods.extend(ms); alts.extend([alturas[idx]] * len(ms))
+                idx += 1
+        return jsonify({'sucesso': True, 'geojson': _modulos_geojson(mods, alts, gdf.crs),
+                        'total_modulos': len(mods), 'potencia_kwp': round(len(mods) * pot, 2),
+                        'parcial': parcial, 'proximo': idx if idx < total else None,
+                        'total_telhados': total, 'preview_id': novo_id})
     except Exception as e:
         app.logger.exception('Falha na prévia de módulos')
         return jsonify({'erro': f'Não foi possível calcular a prévia: {e}'}), 500
