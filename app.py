@@ -1050,20 +1050,17 @@ def healthz():
     except Exception as e:
         return jsonify({'status':'degraded','database':'error','erro':str(e)}),503
 
-_UA_MOBILE = re.compile(r'Android.*Mobile|iPhone|iPod|Windows Phone|Opera Mini|IEMobile|Mobile Safari', re.I)
-
 @app.route('/')
 def index():
-    # Celular -> templates/mobile.html (visual de app Android). Computador/tablet -> index.html.
-    # ?versao=mobile | ?versao=completa força a escolha e fica salva em cookie (link "Versão completa").
+    # Padrão: versão completa (templates/index.html) em qualquer aparelho, inclusive celular.
+    # A versão compacta estilo app (templates/mobile.html) só abre quando pedida: /?versao=mobile
+    # (a escolha fica salva em cookie; /?versao=completa volta ao padrão).
     pedido = request.args.get('versao')
     pref = pedido if pedido in ('mobile', 'completa') else request.cookies.get('versao')
-    if pref not in ('mobile', 'completa'):
-        pref = 'mobile' if _UA_MOBILE.search(request.headers.get('User-Agent', '')) else 'completa'
     resp = make_response(render_template('mobile.html' if pref == 'mobile' else 'index.html'))
     if pedido in ('mobile', 'completa'):
         resp.set_cookie('versao', pedido, max_age=60 * 60 * 24 * 365, samesite='Lax')
-    resp.headers['Vary'] = 'User-Agent, Cookie'
+    resp.headers['Vary'] = 'Cookie'
     return resp
 
 @app.route('/upload_mesh_3d', methods=['POST'])
