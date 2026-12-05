@@ -1467,7 +1467,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
 
                             <div id="pane-draw" class="form-pane active">
                                 <div class="alert alert-info" style="font-size: 0.85rem; padding: 10px; border-radius: 8px; background-color: #e0f2fe; border: 1px solid #0ea5e9; color: #0369a1;">
-                                    <strong>Desenhe o telhado no mapa:</strong> clique nos cantos e use o <b>botão direito</b> para fechar o polígono.
+                                    <strong>Desenhe o telhado no mapa:</strong> toque/clique nos cantos do telhado. No <b>computador</b>, feche o polígono com o <b>botão direito</b>; no <b>celular</b>, toque em <b>✓ Concluir desenho</b> depois do último canto (ou toque de novo no primeiro ponto).
                                 </div>
 
                                 <div class="form-group mb-3">
@@ -1485,7 +1485,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                                 
                                 <div class="d-flex justify-content-between align-items-center mt-3">
                                     <div id="draw-info" class="fw-bold text-success" style="font-size: 1.1rem;">Área: 0 m²</div>
-                                    <div class="d-flex gap-2"><button type="button" class="btn btn-outline-danger btn-sm px-3 py-2 fw-bold" onclick="limparDesenhoLivre()" title="Apaga o polígono e permite desenhar de novo">🗑 Apagar e redesenhar</button><button type="button" class="btn btn-success btn-sm px-4 py-2 fw-bold" onclick="confirmarDesenhoLivre()">Salvar Polígono</button></div>
+                                    <div class="d-flex gap-2"><button type="button" class="btn btn-outline-primary btn-sm px-3 py-2 fw-bold" onclick="if(!finalizarDesenhoLivre()){ Swal.fire({toast:true, position:'top-end', icon:'info', title:'Desenhe pelo menos 3 cantos antes de concluir', showConfirmButton:false, timer:2200}); }" title="No celular, toque aqui para fechar o polígono (equivale ao botão direito no computador)">✓ Concluir desenho</button><button type="button" class="btn btn-outline-danger btn-sm px-3 py-2 fw-bold" onclick="limparDesenhoLivre()" title="Apaga o polígono e permite desenhar de novo">🗑 Apagar e redesenhar</button><button type="button" class="btn btn-success btn-sm px-4 py-2 fw-bold" onclick="confirmarDesenhoLivre()">Salvar Polígono</button></div>
                                 </div>
 
                                 <div class="pane-end"></div>
@@ -1866,18 +1866,30 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                 drawMap.on('contextmenu', (e) => {
                     const mode = drawControl.getMode();
                     if (mode === 'draw_polygon') {
-                        e.preventDefault(); 
-                        drawControl.changeMode('simple_select');
-                        const data = drawControl.getAll();
-                        if (data.features.length > 0) {
-                            const ultimo = data.features[data.features.length - 1];
-                            // seleciona o polígono: assim a lixeira do mapa funciona logo após fechar com o botão direito
-                            try { drawControl.changeMode('simple_select', { featureIds: [ultimo.id] }); } catch (_) {}
-                            simularPlacasNoDrawMap(ultimo);
-                        }
+                        e.preventDefault();
+                        finalizarDesenhoLivre();
                     }
                 });
             }
+        }
+
+        // Fecha o polígono que está sendo desenhado (equivalente ao botão direito no PC).
+        // Usado pelo botão direito (desktop), pelo botão "Concluir desenho" (celular) e,
+        // como garantia, pelo próprio "Salvar Polígono" caso o usuário ainda esteja desenhando.
+        function finalizarDesenhoLivre() {
+            if (!drawControl) return false;
+            const mode = drawControl.getMode();
+            if (mode !== 'draw_polygon') return false;
+            drawControl.changeMode('simple_select');
+            const data = drawControl.getAll();
+            if (data.features.length > 0) {
+                const ultimo = data.features[data.features.length - 1];
+                // seleciona o polígono: assim a lixeira do mapa funciona logo após fechar
+                try { drawControl.changeMode('simple_select', { featureIds: [ultimo.id] }); } catch (_) {}
+                simularPlacasNoDrawMap(ultimo);
+                return true;
+            }
+            return false;
         }
 
         function simularPlacasNoDrawMap(polygonFeature) {
@@ -1924,8 +1936,13 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
         }
 
         function confirmarDesenhoLivre() {
+            // No celular não existe clique com o botão direito, então o polígono pode
+            // ainda estar "em desenho" quando o usuário toca em Salvar: fecha-o aqui.
+            if (drawControl && drawControl.getMode() === 'draw_polygon') {
+                finalizarDesenhoLivre();
+            }
             const data = drawControl.getAll();
-            if(data.features.length > 0) {
+            if(data.features.length > 0 && areaLivreCalculadaM2 > 0) {
                 geojsonLivreDesenhado = data;
                 if (window.agendarPrevia) window.agendarPrevia();
                 Swal.fire({
@@ -4559,8 +4576,9 @@ html{font-size:14px}
 #pane-draw>.alert{order:0;margin:0 0 6px!important;padding:5px 10px!important;font-size:.76rem!important}
 #pane-draw>#mapDraw{order:1}
 #pane-draw>.pm-box{order:2}
-#pane-draw>.d-flex{order:3;margin-top:6px!important}
+#pane-draw>.d-flex{order:3;margin-top:6px!important;flex-wrap:wrap;row-gap:6px}
 #pane-draw>.d-flex .btn{padding:4px 10px!important;font-size:.76rem}
+@media(max-width:520px){#pane-draw>.d-flex .d-flex.gap-2{flex-wrap:wrap;justify-content:flex-end;width:100%}}
 #pane-draw>.form-group{order:4;margin:6px 0 0!important}
 #pane-draw>.modbox{order:5}
 #pane-draw>.pane-end{order:9}
