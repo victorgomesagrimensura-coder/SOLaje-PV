@@ -1053,11 +1053,17 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
 .auth-foot{margin-top:14px;font-size:.72rem}
 @media(max-height:700px){.auth-brand p{display:none}.auth-logo{width:80px}.auth-feature{padding:7px 12px}}
 
+/* ---------- FUNDO ANIMADO ---------- */
+#authScreen{background:#06141f}
+#authBg{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
+.auth-shell{position:relative;z-index:1}
+
 </style>
 </head>
 <body class="portal-lock">
 
 <div id="authScreen">
+  <canvas id="authBg" aria-hidden="true"></canvas>
   <div class="auth-shell">
     <div class="auth-brand">
       <div class="eyebrow"><i></i>SOLaje • Plataforma Online</div>
@@ -3588,6 +3594,155 @@ function resetarAgora(){
      '<g class="pb-car"><rect x="0" y="171" width="34" height="9" rx="3" fill="#10b981"/><rect x="8" y="166" width="18" height="7" rx="2" fill="#34d399"/><circle cx="8" cy="181" r="3" fill="#0f172a"/><circle cx="26" cy="181" r="3" fill="#0f172a"/></g></svg>';
   host.innerHTML=s;
 })();
+</script>
+<script id="solaje-login-bg">
+/* =====================================================================
+   SOLaje — FUNDO ANIMADO DO LOGIN
+   Campo de painéis solares em perspectiva + brilho do sol percorrendo
+   os módulos + partículas de energia. Canvas puro, sem dependências.
+   ===================================================================== */
+(function () {
+  'use strict';
+  var screen = document.getElementById('authScreen');
+  var cv = document.getElementById('authBg');
+  if (!screen || !cv) return;
+  var ctx = cv.getContext('2d');
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var W = 0, H = 0, dpr = 1, parts = [], raf = 0, t0 = performance.now();
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var n = W < 700 ? 26 : 48;
+    parts = [];
+    for (var i = 0; i < n; i++) parts.push(novaParticula(true));
+  }
+
+  function novaParticula(inicio) {
+    return {
+      x: Math.random() * W,
+      y: inicio ? Math.random() * H : H + 10,
+      r: 0.8 + Math.random() * 2.1,
+      v: 8 + Math.random() * 22,
+      f: Math.random() * 6.28,
+      s: 0.6 + Math.random() * 1.4
+    };
+  }
+
+  function quad(a, b, c, d) {
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]);
+    ctx.closePath();
+  }
+
+  function draw(now) {
+    var t = (now - t0) / 1000;
+    var hy = H * 0.50;                       // horizonte
+
+    /* céu */
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#050f1c'); g.addColorStop(0.45, '#0a2a33'); g.addColorStop(0.5, '#0d4a43'); g.addColorStop(1, '#06141f');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+    /* sol: percorre lentamente um arco sobre o horizonte */
+    var fase = (Math.sin(t * 0.07) + 1) / 2;                 // 0..1 ida e volta (~45 s)
+    var sx = W * (0.22 + 0.56 * fase);
+    var sy = hy - H * (0.10 + 0.20 * Math.sin(fase * Math.PI));
+    var R = Math.max(W, H) * 0.55;
+    var sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, R);
+    sg.addColorStop(0, 'rgba(255,196,80,.55)'); sg.addColorStop(0.18, 'rgba(243,157,23,.30)');
+    sg.addColorStop(0.5, 'rgba(243,157,23,.07)'); sg.addColorStop(1, 'rgba(243,157,23,0)');
+    ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H);
+
+    /* raios suaves girando */
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(t * 0.03);
+    for (var k = 0; k < 14; k++) {
+      ctx.rotate(Math.PI * 2 / 14);
+      var rg = ctx.createLinearGradient(0, 0, R * 0.9, 0);
+      rg.addColorStop(0, 'rgba(255,200,90,.10)'); rg.addColorStop(1, 'rgba(255,200,90,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(R * 0.9, -R * 0.035); ctx.lineTo(R * 0.9, R * 0.035); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+
+    /* brilho no horizonte */
+    var hg = ctx.createLinearGradient(0, hy - 40, 0, hy + 60);
+    hg.addColorStop(0, 'rgba(243,157,23,0)'); hg.addColorStop(0.45, 'rgba(255,190,80,.22)'); hg.addColorStop(1, 'rgba(243,157,23,0)');
+    ctx.fillStyle = hg; ctx.fillRect(0, hy - 40, W, 100);
+
+    /* campo de painéis em perspectiva */
+    var f = H * 0.62, h0 = 1.5;               // escala e altura da câmera
+    var pitchX = 1.25, pw = 1.08, pd = 0.62, pitchZ = 0.78;
+    var camX = t * 0.28;                       // câmera desliza lateralmente
+    var off = camX % pitchX;
+    var band = ((t * 0.11) % 1.7) - 0.35;      // posição do brilho que varre os painéis
+    var cols = Math.ceil(W / H * 14) + 4;
+    var z0 = 1.1, rows = 17;
+
+    ctx.lineWidth = 0.7;
+    for (var j = rows; j >= 0; j--) {          // do fundo para a frente
+      var za = z0 + j * pitchZ, zb = za + pd;
+      var fade = Math.max(0, 1 - (za - z0) / (rows * pitchZ * 1.02));
+      var ya = hy + h0 * f / za, yb = hy + h0 * f / zb;
+      for (var i = -cols; i <= cols; i++) {
+        var xa = i * pitchX - off, xb = xa + pw;
+        var a = [W / 2 + xa * f / za, ya], b = [W / 2 + xb * f / za, ya];
+        var c = [W / 2 + xb * f / zb, yb], d = [W / 2 + xa * f / zb, yb];
+        var cx = (a[0] + c[0]) / 2, cy = (a[1] + c[1]) / 2;
+        if (cx < -80 || cx > W + 80) continue;
+
+        var u = (cx / W) * 0.85 + ((cy - hy) / (H - hy)) * 0.25;
+        var dg = (u - band) / 0.085, glint = Math.exp(-dg * dg);
+        var ds = Math.hypot(cx - sx, (cy - sy) * 1.6) / (W * 0.6), sol = Math.max(0, 1 - ds) * 0.35;
+
+        var base = 0.30 + 0.45 * fade;
+        quad(a, b, c, d);
+        ctx.fillStyle = 'rgba(' + Math.round(14 + 40 * sol + 150 * glint) + ',' + Math.round(52 + 60 * sol + 120 * glint) + ',' + Math.round(96 + 30 * sol - 20 * glint) + ',' + (base + 0.25 * glint).toFixed(3) + ')';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(180,220,255,' + (0.05 + 0.16 * fade + 0.4 * glint).toFixed(3) + ')';
+        ctx.stroke();
+        if (glint > 0.35) {                    // reflexo dourado no módulo
+          ctx.fillStyle = 'rgba(255,206,100,' + (glint * 0.45 * (0.4 + fade)).toFixed(3) + ')';
+          ctx.fill();
+        }
+      }
+    }
+
+    /* escurece a base para o conteúdo ter contraste */
+    var vg = ctx.createLinearGradient(0, hy, 0, H);
+    vg.addColorStop(0, 'rgba(5,15,28,0)'); vg.addColorStop(1, 'rgba(5,15,28,.55)');
+    ctx.fillStyle = vg; ctx.fillRect(0, hy, W, H - hy);
+    var ag = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+    ag.addColorStop(0, 'rgba(5,15,28,0)'); ag.addColorStop(1, 'rgba(5,15,28,.55)');
+    ctx.fillStyle = ag; ctx.fillRect(0, 0, W, H);
+
+    /* partículas de energia */
+    var dt = 1 / 60;
+    for (var p = 0; p < parts.length; p++) {
+      var q = parts[p];
+      q.y -= q.v * dt; q.x += Math.sin(t * q.s + q.f) * 0.18;
+      if (q.y < -10) parts[p] = q = novaParticula(false);
+      var tw = 0.45 + 0.55 * Math.sin(t * 2 * q.s + q.f);
+      var pg = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.r * 5);
+      pg.addColorStop(0, 'rgba(255,214,110,' + (0.85 * tw).toFixed(3) + ')'); pg.addColorStop(1, 'rgba(255,190,70,0)');
+      ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(q.x, q.y, q.r * 5, 0, 6.283); ctx.fill();
+    }
+  }
+
+  function loop(now) {
+    raf = requestAnimationFrame(loop);
+    if (document.hidden || screen.style.display === 'none') return;   // economiza bateria fora do login
+    draw(now);
+  }
+
+  resize();
+  window.addEventListener('resize', resize);
+  if (reduce) draw(t0 + 9000); else raf = requestAnimationFrame(loop);
+})();
+
 </script>
 <script id="solaje-report">
 /* =====================================================================
