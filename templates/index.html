@@ -1374,7 +1374,13 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                                     <button type="button" class="mesh-tool-btn danger" onclick="limparDesenhoMesh3D()">↺ Limpar pontos</button>
                                     <button type="button" class="mesh-tool-btn success" onclick="calcularAreaEAvancar()">▦ Renderizar placas</button>
                                     <button type="button" class="mesh-tool-btn neutral" id="btnOrientacaoPlacas" onclick="alternarOrientacaoPlacas()" title="Girar módulos 90° (retrato ⇄ paisagem)">⟳ Vertical</button>
+                                    <button type="button" class="mesh-tool-btn neutral" id="btnManualPlaca3D" onclick="alternarInsercaoManual3D()" title="Ative e clique no telhado para inserir placas individualmente">＋ Inserir placa manualmente</button>
                                     <button type="button" class="mesh-tool-btn neutral" onclick="toggleSunControls()">☀ Sombra <span id="sunTimeDisplayBtn">12:00</span></button>
+                                </div>
+                                <div id="controleQuantidade3D" class="mt-2 p-3" style="display:none;background:#f8fafc;border:1px solid #dbe4ee;border-radius:10px;">
+                                    <div class="d-flex justify-content-between align-items-center"><label for="quantidadePlacas3D" class="form-label mb-1">Quantidade de módulos</label><strong id="quantidadePlacas3DValor">0</strong></div>
+                                    <input type="range" id="quantidadePlacas3D" min="0" max="0" value="0" step="1" style="width:100%;accent-color:#f59e0b">
+                                    <small class="text-muted">O máximo possível é calculado automaticamente. Reduza a quantidade pelo controle.</small>
                                 </div>
                                 <div id="sun-controls-bottom" class="sun-controls-bottom" style="display:none;">
                                     <div class="sun-control-panel">
@@ -1938,6 +1944,8 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
         let groupPlacas3D = null;
         let orientacaoPaisagem = false;   // false = vertical (retrato), true = horizontal (paisagem)
         let ultimoPoligonoPlacas = null;  // guarda polígono/normal para re-renderizar ao girar 90°
+        let insercaoManualPlaca3D = false;
+        let contextoPosicionamento3D = null;
         let pointerDownPos = new THREE.Vector2();
         let dirLight;
 
@@ -2206,6 +2214,11 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
             raycaster.setFromCamera(mouse, camera);
             const intersects = raycaster.intersectObject(meshObject, true);
 
+            if (insercaoManualPlaca3D && intersects.length > 0) {
+                inserirPlacaManualNoPonto3D(intersects[0].point);
+                return;
+            }
+
             if (intersects.length > 0) {
                 if(groupPlacas3D) {
                     scene.remove(groupPlacas3D);
@@ -2234,6 +2247,10 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
         }
 
         function limparDesenhoMesh3D() {
+            insercaoManualPlaca3D = false; contextoPosicionamento3D = null;
+            const bm = document.getElementById('btnManualPlaca3D'); if (bm) { bm.classList.remove('success'); bm.textContent = '＋ Inserir placa manualmente'; }
+            const cq = document.getElementById('controleQuantidade3D'); if (cq) cq.style.display = 'none';
+            if (controls) controls.enabled = true;
             meshPoints = [];
             meshSpheres.forEach(s => scene.remove(s));
             meshSpheres = [];
@@ -2396,6 +2413,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                 }
             }
             const zPainel = Math.max(alturaBase, 0) + 0.12;
+            contextoPosicionamento3D = { center: center.clone(), planeX: planeX.clone(), planeY: planeY.clone(), normal: normal.clone(), poly2D: poly2D.map(p => p.slice()), dimX, dimY, spc, zPainel };
 
             const panelGeo = new THREE.BoxGeometry(dimX, dimY, 0.05);
             const matComSol = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.1, metalness: 0.8 });
@@ -2443,8 +2461,78 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
             groupPlacas3D.quaternion.setFromRotationMatrix(mat); 
 
             scene.add(groupPlacas3D);
+            configurarControleQuantidade3D(groupPlacas3D.children.length);
             return groupPlacas3D.children.length;
         }
+
+        function configurarControleQuantidade3D(maximo) {
+            const box = document.getElementById('controleQuantidade3D');
+            const slider = document.getElementById('quantidadePlacas3D');
+            const valor = document.getElementById('quantidadePlacas3DValor');
+            if (!box || !slider || !valor) return;
+            box.style.display = maximo > 0 ? 'block' : 'none';
+            slider.min = '0'; slider.max = String(maximo);
+            slider.value = String(maximo);
+            valor.textContent = String(maximo);
+            aplicarQuantidadePlacas3D(maximo);
+        }
+
+        function aplicarQuantidadePlacas3D(qtd) {
+            if (!groupPlacas3D) return;
+            const paineis = groupPlacas3D.children;
+            const n = Math.max(0, Math.min(paineis.length, parseInt(qtd, 10) || 0));
+            paineis.forEach((painel, i) => { painel.visible = i < n; });
+            const valor = document.getElementById('quantidadePlacas3DValor');
+            if (valor) valor.textContent = String(n);
+            const slider = document.getElementById('quantidadePlacas3D');
+            if (slider && Number(slider.value) !== n) slider.value = String(n);
+            calcularMediaSombreamentoDiaria();
+        }
+
+        function alternarInsercaoManual3D() {
+            if (!ultimoPoligonoPlacas || !groupPlacas3D || !contextoPosicionamento3D) {
+                Swal.fire('Área ainda não preparada', 'Primeiro marque os limites do telhado e clique em Renderizar placas.', 'info');
+                return;
+            }
+            insercaoManualPlaca3D = !insercaoManualPlaca3D;
+            const btn = document.getElementById('btnManualPlaca3D');
+            if (btn) { btn.classList.toggle('success', insercaoManualPlaca3D); btn.textContent = insercaoManualPlaca3D ? '✓ Clique no telhado para inserir (concluir)' : '＋ Inserir placa manualmente'; }
+            if (controls) controls.enabled = !insercaoManualPlaca3D;
+            if (renderer) renderer.domElement.style.cursor = insercaoManualPlaca3D ? 'crosshair' : 'grab';
+            Swal.fire({toast:true,position:'top-end',icon:'info',title:insercaoManualPlaca3D?'Modo manual ativo: clique no telhado':'Modo manual encerrado',showConfirmButton:false,timer:1800});
+        }
+
+        function inserirPlacaManualNoPonto3D(pontoMundo) {
+            const c = contextoPosicionamento3D;
+            if (!c || !groupPlacas3D) return;
+            const relativo = pontoMundo.clone().sub(c.center);
+            const x = relativo.dot(c.planeX), y = relativo.dot(c.planeY);
+            const cantos = [[x-c.dimX/2,y-c.dimY/2],[x+c.dimX/2,y-c.dimY/2],[x+c.dimX/2,y+c.dimY/2],[x-c.dimX/2,y+c.dimY/2]];
+            const recuo = Math.max(0, parseFloat(document.getElementById('recuo')?.value) || 0);
+            const distanciaSegmento = (p,a,b) => { const vx=b[0]-a[0],vy=b[1]-a[1],wx=p[0]-a[0],wy=p[1]-a[1],t=Math.max(0,Math.min(1,(wx*vx+wy*vy)/(vx*vx+vy*vy||1))); return Math.hypot(p[0]-(a[0]+t*vx),p[1]-(a[1]+t*vy)); };
+            const respeitaRecuo = cantos.every(pt => c.poly2D.slice(0,-1).every((a,i)=>distanciaSegmento(pt,a,c.poly2D[(i+1)%(c.poly2D.length-1)]) >= recuo-1e-4));
+            if (!cantos.every(pt => pointInPolygon(pt, c.poly2D)) || !respeitaRecuo) {
+                Swal.fire({toast:true,position:'top-end',icon:'warning',title:'Placa fora do limite ou do recuo de borda',showConfirmButton:false,timer:1800}); return;
+            }
+            const existente = groupPlacas3D.children.filter(m => m.visible);
+            const colide = existente.some(m => Math.abs(m.position.x-x) < c.dimX+c.spc-1e-4 && Math.abs(m.position.y-y) < c.dimY+c.spc-1e-4);
+            if (colide) {
+                Swal.fire({toast:true,position:'top-end',icon:'warning',title:'Espaçamento insuficiente ou placas sobrepostas',showConfirmButton:false,timer:1900}); return;
+            }
+            const geo = new THREE.BoxGeometry(c.dimX,c.dimY,0.05);
+            const mat = new THREE.MeshStandardMaterial({color:0x0284c7,roughness:0.1,metalness:0.8});
+            const placa = new THREE.Mesh(geo,mat); placa.position.set(x,y,c.zPainel); placa.castShadow=true; placa.receiveShadow=true; placa.userData.manual=true;
+            groupPlacas3D.add(placa);
+            const slider=document.getElementById('quantidadePlacas3D');
+            if(slider){ slider.max=String(groupPlacas3D.children.length); slider.value=String(groupPlacas3D.children.length); }
+            const box=document.getElementById('controleQuantidade3D'); if(box) box.style.display='block';
+            const val=document.getElementById('quantidadePlacas3DValor'); if(val) val.textContent=String(groupPlacas3D.children.length);
+            calcularMediaSombreamentoDiaria();
+        }
+
+        document.addEventListener('input', function(e) {
+            if (e.target && e.target.id === 'quantidadePlacas3D') aplicarQuantidadePlacas3D(e.target.value);
+        });
 
         // Alterna Vertical (retrato) ⇄ Horizontal (paisagem) — gira os módulos 90°, como no PVsol
         function alternarOrientacaoPlacas() {
@@ -2809,9 +2897,11 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                 formDataFinal.append('kwp_kit', document.getElementById('kwp_kit').value);
                 formDataFinal.append('tipo_telhado', document.getElementById('tipo_telhado').value);
                 formDataFinal.append('orientacao', window.ORIENT2D || 'auto');
+                if (typeof window.SOLAJE_MANUAL_MODULES === 'function') formDataFinal.append('modulos_manuais', JSON.stringify(window.SOLAJE_MANUAL_MODULES(modoAnaliseAtivo)));
+                if (modoAnaliseAtivo !== '3d' && typeof window.SOLAJE_SELECTED_AUTO_COUNT === 'function') formDataFinal.append('quantidade_modulos', String(window.SOLAJE_SELECTED_AUTO_COUNT(modoAnaliseAtivo)));
                 
                 if (modoAnaliseAtivo === '3d') {
-                    let numPaineisExatos = groupPlacas3D.children.length;
+                    let numPaineisExatos = groupPlacas3D.children.filter(p => p.visible).length;
                     formDataFinal.append('area', areaMeshCalculadaM2);
                     formDataFinal.append('inclination', inclinaMeshEstimada);
                     formDataFinal.append('azimuth', 0);
@@ -2874,7 +2964,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                     });
 
                     let qtModulos = data.total_modulos;
-                    if(modoAnaliseAtivo === '3d' && groupPlacas3D) qtModulos = groupPlacas3D.children.length;
+                    if(modoAnaliseAtivo === '3d' && groupPlacas3D) qtModulos = groupPlacas3D.children.filter(p => p.visible).length;
 
                     document.getElementById('resModulos').textContent = qtModulos + ' un';
                     document.getElementById('resPotencia').textContent = data.total_potencia + ' kWp';
@@ -3415,7 +3505,7 @@ function resetarAgora(){
   Object.keys(T).forEach(id=>{const e=$(id); if(e) e.textContent=T[id];});
   ['gpkg-wrapper','raster-wrapper-geo','raster-wrapper-3d','raster-wrapper-draw'].forEach(id=>{const e=$(id); if(e) e.style.borderColor='#D1D5DB';});
   try{ $('mapPreview').style.display='none'; pendingGeojson=null; if(map&&mapReady&&map.getSource('telhados')) map.getSource('telhados').setData({type:'FeatureCollection',features:[]}); }catch(e){}
-  try{ limparDesenhoLivre(); }catch(e){}
+  try{ limparDesenhoLivre(); if(window.SOLAJE_CLEAR_MANUAL) window.SOLAJE_CLEAR_MANUAL(); }catch(e){}
   try{ restaurarCanvas3DNoEditor(); limparDesenhoMesh3D(); if(meshObject&&scene){scene.remove(meshObject); meshObject=null;} const tb=$('mesh-toolbar'); if(tb) tb.style.display='none'; const hp=$('heroMeshPreview'); if(hp) hp.classList.remove('visible'); }catch(e){}
   try{ if(finalMap){ ['placas-3d-layer','predios-3d-layer'].forEach(i=>{if(finalMap.getLayer(i)) finalMap.removeLayer(i);}); ['placas-final-src','predios-final-src'].forEach(i=>{if(finalMap.getSource(i)) finalMap.removeSource(i);}); } }catch(e){}
   window.PV_ID=null; window.PV_GEO=null; [map,drawMap].forEach(m=>{try{const q=m&&m.getSource('modulos-prev'); if(q) q.setData({type:'FeatureCollection',features:[]});}catch(e){}}); document.querySelectorAll('.pvinfo').forEach(e=>e.textContent='');
@@ -3467,8 +3557,11 @@ function resetarAgora(){
       if(r.status===404&&modo==='geo'&&window.PV_GEO){ delete body.preview_id; body.geojson=window.PV_GEO; r=await post(body); }
       const d=await r.json(); if(my!==seq) return;
       if(!r.ok||d.erro){ info(d.erro||'Prévia indisponível'); return; }
+      window.__solajeAutoGeo=window.__solajeAutoGeo||{}; window.__solajeAutoGeo[modo]=d.geojson;
       desenhar(modo==='geo'?map:drawMap,d.geojson,modo==='geo');
       info('≈ '+d.total_modulos+' placas · '+d.potencia_kwp+' kWp (prévia'+(d.parcial?' parcial':'')+')');
+      document.querySelectorAll('.solaje-manual-map-tools input[type=range]').forEach(sl=>{sl.max=String(d.total_modulos||0);sl.value=String(d.total_modulos||0);const out=sl.parentNode.querySelector('[data-count]');if(out)out.textContent=String(d.total_modulos||0);});
+      if(window.SOLAJE_REDRAW_MANUAL) window.SOLAJE_REDRAW_MANUAL(modo);
     }catch(e){ if(e.name!=='AbortError') info('Prévia indisponível'); }
   }
   window.agendarPrevia=function(){ clearTimeout(timer); timer=setTimeout(rodar,450); };
@@ -4165,6 +4258,39 @@ function resetarAgora(){
   });
 })();
 
+</script>
+<style>
+  .solaje-manual-map-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0;padding:10px;background:#f8fafc;border:1px solid #dbe4ee;border-radius:10px}
+  .solaje-manual-map-tools button{border:1px solid #9ca3af;background:#fff;border-radius:8px;padding:7px 11px;font-weight:700;font-size:.8rem;color:#374151}
+  .solaje-manual-map-tools button.active{background:#047857;color:#fff;border-color:#047857}
+  .solaje-manual-map-tools input{max-width:100px}
+</style>
+<script id="solaje-manual-placement-map">
+(function(){
+  let active=false, target=null, modules=[], lastAuto=null;
+  const cfg=()=>({l:Math.max(.1,parseFloat(document.getElementById('mod_l')?.value)||1.94),w:Math.max(.1,parseFloat(document.getElementById('mod_w')?.value)||.99),gap:Math.max(0,parseFloat(document.getElementById('espacamento')?.value)||0)});
+  function setup(id,kind){
+    const host=document.getElementById(id); if(!host||host.dataset.manualTools==='1') return;
+    host.dataset.manualTools='1';
+    const bar=document.createElement('div'); bar.className='solaje-manual-map-tools'; bar.innerHTML='<button type="button" data-action="toggle">＋ Inserir placas manualmente</button><span class="small text-muted">Ative e clique dentro do telhado para posicionar cada módulo. O sistema bloqueia saídas do limite e espaçamento inválido.</span><button type="button" data-action="clear">Limpar placas manuais</button><label class="small mb-0">Automático: <strong data-count>0</strong></label><input type="range" data-action="quantity" min="0" max="0" value="0" step="1" style="width:150px;accent-color:#f59e0b">';
+    host.parentNode.insertBefore(bar,host.nextSibling);
+    bar.querySelector('[data-action="toggle"]').addEventListener('click',()=>{active=!active;target=kind;bar.querySelector('[data-action="toggle"]').classList.toggle('active',active);bar.querySelector('[data-action="toggle"]').textContent=active?'✓ Clique no telhado (encerrar)':'＋ Inserir placas manualmente';if(kind==='draw'&&window.drawControl){try{drawControl.changeMode('simple_select')}catch(e){}}});
+    bar.querySelector('[data-action="clear"]').addEventListener('click',()=>{modules=modules.filter(m=>m.kind!==kind);redraw(kind)});
+    bar.querySelector('[data-action="quantity"]').addEventListener('input',e=>{const out=bar.querySelector('[data-count]');if(out)out.textContent=e.target.value;redraw(kind,parseInt(e.target.value,10));});
+  }
+  function polygonAt(lng,lat){const c=cfg(), dx=c.w/2,dy=c.l/2;const mLat=111320, mLng=111320*Math.cos(lat*Math.PI/180);const ring=[[lng-dx/mLng,lat-dy/mLat],[lng+dx/mLng,lat-dy/mLat],[lng+dx/mLng,lat+dy/mLat],[lng-dx/mLng,lat+dy/mLat],[lng-dx/mLng,lat-dy/mLat]];return {type:'Feature',properties:{manual:true},geometry:{type:'Polygon',coordinates:[ring]}};}
+  function roofFeatures(kind){try{if(kind==='draw'&&window.drawControl)return drawControl.getAll().features;if(kind==='geo')return (window.PV_GEO?.features)||[];}catch(e){}return [];}
+  function valid(f,kind){if(!window.turf)return false;const roofs=roofFeatures(kind);if(!roofs.length)return false;const c=cfg(),poly=f.geometry.coordinates[0];const inside=roofs.some(r=>{try{return turf.booleanWithin(f,r)}catch(e){return false}});if(!inside)return false;const gap=c.gap,candidate=gap>0?turf.buffer(f,gap/2,{units:'meters'}):f;for(const old of modules.filter(m=>m.kind===kind)){try{const other=gap>0?turf.buffer(old.feature,gap/2,{units:'meters'}):old.feature;if(!turf.booleanDisjoint(candidate,other))return false}catch(e){}}const auto=(window.__solajeAutoGeo&&window.__solajeAutoGeo[kind]&&window.__solajeAutoGeo[kind].features)||[];for(const old of auto){try{const other=gap>0?turf.buffer(old,gap/2,{units:'meters'}):old;if(!turf.booleanDisjoint(candidate,other))return false}catch(e){}}const recuo=Math.max(0,parseFloat(document.getElementById('recuo')?.value)||0);if(recuo>0){const inset=roofs.find(r=>{try{return turf.booleanPointInPolygon(turf.point(f.geometry.coordinates[0][0]),r)}catch(e){return false}});if(inset){try{const usable=turf.buffer(inset,-recuo,{units:'meters'});if(!usable||!turf.booleanWithin(f,usable))return false}catch(e){return false}}}return true;}
+  function redraw(kind,limit){const m=kind==='geo'?(typeof map!=='undefined'?map:null):(typeof drawMap!=='undefined'?drawMap:null);if(!m)return;const all=(window.__solajeAutoGeo&&window.__solajeAutoGeo[kind]&&window.__solajeAutoGeo[kind].features)||[];const bar=document.querySelector('#'+(kind==='geo'?'mapPreview':'mapDraw')+' + .solaje-manual-map-tools');const slider=bar&&bar.querySelector('[data-action=quantity]');const n=Number.isFinite(limit)?limit:(slider?parseInt(slider.value,10):all.length);const base=all.slice(0,Math.max(0,n));const manual=modules.filter(x=>x.kind===kind).map(x=>x.feature);const data={type:'FeatureCollection',features:base.concat(manual)};try{const src=m.getSource('modulos-prev');if(src)src.setData(data);}catch(e){}}
+  function place(m,kind,e){if(!active||target!==kind)return;const f=polygonAt(e.lngLat.lng,e.lngLat.lat);if(!valid(f,kind)){if(window.Swal)Swal.fire({toast:true,position:'top-end',icon:'warning',title:'Posição inválida: confira limite e espaçamento',showConfirmButton:false,timer:1900});return;}modules.push({kind,feature:f});redraw(kind);}
+  function hook(){setup('mapPreview','geo');setup('mapDraw','draw');const gm=typeof map!=='undefined'?map:null,dm=typeof drawMap!=='undefined'?drawMap:null;if(gm&&!gm.__manualPanelClick){gm.__manualPanelClick=true;gm.on('click',e=>place(gm,'geo',e));}if(dm&&!dm.__manualPanelClick){dm.__manualPanelClick=true;dm.on('click',e=>place(dm,'draw',e));}}
+  document.addEventListener('DOMContentLoaded',hook);setInterval(hook,1000);
+  const original=window.agendarPrevia;window.agendarPrevia=function(){if(original)original();};
+  window.SOLAJE_REDRAW_MANUAL=(kind)=>redraw(kind);
+  window.SOLAJE_CLEAR_MANUAL=()=>{modules=[];active=false;target=null;['geo','draw'].forEach(k=>redraw(k));document.querySelectorAll('.solaje-manual-map-tools [data-action=toggle]').forEach(b=>{b.classList.remove('active');b.textContent='＋ Inserir placas manualmente';});};
+  window.SOLAJE_MANUAL_MODULES=(kind)=>modules.filter(x=>!kind||x.kind===kind).map(x=>x.feature);
+  window.SOLAJE_SELECTED_AUTO_COUNT=(kind)=>{const id=kind==='geo'?'mapPreview':'mapDraw';const bar=document.querySelector('#'+id+' + .solaje-manual-map-tools');const slider=bar&&bar.querySelector('[data-action=quantity]');const total=(window.__solajeAutoGeo&&window.__solajeAutoGeo[kind]&&window.__solajeAutoGeo[kind].features||[]).length;return slider?Math.max(0,Math.min(total,parseInt(slider.value,10)||0)):total;};
+})();
 </script>
 </body>
 </html>
