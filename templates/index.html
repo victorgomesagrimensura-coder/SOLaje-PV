@@ -641,6 +641,50 @@
 .mviz-host svg{display:block;width:100%;max-width:260px;height:auto;margin:10px auto 2px}
 .minfo{display:block;text-align:center;font-weight:700;color:#065f46}
 @media(max-width:520px){.steps .st{font-size:.68rem;padding:6px}.ws-actions .portal-btn{padding:8px 10px;font-size:.8rem}}
+
+/* ================= VISUAL v3: dashboard e formulário ================= */
+.scene{width:100%;height:auto;display:block;filter:drop-shadow(0 18px 28px rgba(0,0,0,.35))}
+.scene .tw{animation:sc-tw 2.6s ease-in-out infinite}.scene .d2{animation-delay:.8s}.scene .d3{animation-delay:1.6s}
+.scene .cl{animation:sc-drift 9s ease-in-out infinite alternate}
+.scene .spin{animation:sc-spin 40s linear infinite}
+.scene .arm{transform-origin:350px 140px;animation:sc-arm 2.2s ease-in-out infinite alternate}
+.scene .pn{animation:sc-glint 3s ease-in-out infinite}
+.scene .up{animation:sc-up 3.2s ease-in infinite}
+@keyframes sc-tw{50%{opacity:.15}}
+@keyframes sc-drift{to{transform:translateX(34px)}}
+@keyframes sc-spin{to{transform:rotate(360deg)}}
+@keyframes sc-arm{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+@keyframes sc-glint{50%{fill:#60a5fa}}
+@keyframes sc-up{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translateY(-110px);opacity:0}}
+@keyframes sc-float{50%{transform:translateY(-4px)}}
+.scene-host{margin-top:26px;max-width:540px}
+.scene-host:has(+ #heroMeshPreview.visible){display:none}
+.portal-banner{position:relative;display:grid;grid-template-columns:1.05fr .95fr;align-items:center;gap:18px;margin:0 0 22px;padding:28px 34px;border-radius:26px;overflow:hidden;color:#fff;background:linear-gradient(120deg,#052e2b 0%,#0b3b57 55%,#1e3a8a 100%);box-shadow:0 24px 60px rgba(5,46,43,.32)}
+.portal-banner h1{font-size:2.1rem;line-height:1.12;font-weight:800;margin:12px 0}
+.portal-banner h1 span{color:#fbbf24}
+.portal-banner p{color:#cbd5e1;max-width:460px;margin-bottom:18px}
+.pb-chip{display:inline-block;padding:6px 14px;border-radius:50px;background:rgba(251,191,36,.16);border:1px solid rgba(251,191,36,.5);color:#fde68a;font-weight:700;font-size:.78rem;letter-spacing:.5px}
+#portalDashboard{background:radial-gradient(900px 420px at 90% -8%,rgba(245,158,11,.20),transparent 60%),radial-gradient(800px 420px at -8% 12%,rgba(16,185,129,.18),transparent 60%),linear-gradient(135deg,#f8fafc,#eef7f2)}
+.portal-stat{position:relative;overflow:hidden;transition:transform .25s ease,box-shadow .25s ease}
+.portal-stat::before{content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:linear-gradient(#f59e0b,#10b981)}
+.portal-stat:hover,.project-grid>*:hover{transform:translateY(-4px);box-shadow:0 16px 34px rgba(15,23,42,.12)}
+.project-grid>*{transition:transform .25s ease,box-shadow .25s ease}
+.calculator-card::before{content:'';position:absolute;left:0;right:0;top:0;height:5px;background:linear-gradient(90deg,#f59e0b,#10b981,#2563eb);border-radius:var(--border-radius-lg) var(--border-radius-lg) 0 0}
+
+.custom-tabs{background:#f1f5f9!important;border-radius:14px;padding:5px;gap:4px;border-bottom:none!important}
+.custom-tab{border-radius:10px!important;padding:10px 6px!important}
+.custom-tab.active{background:#fff!important;box-shadow:0 2px 10px rgba(15,23,42,.10);color:#b45309!important}
+.custom-tab.active::after{display:none!important}
+.custom-tab.locked,button.locked{opacity:.45;cursor:not-allowed;filter:grayscale(.6)}
+#tab-tec.locked::before{content:'🔒 '}
+.file-upload-wrapper{border-radius:16px!important;background:linear-gradient(135deg,#f8fafc,#eef2ff)!important;transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
+.file-upload-wrapper:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(245,158,11,.18);border-color:#f59e0b!important}
+.file-upload-text svg{animation:sc-float 2.4s ease-in-out infinite}
+.btn-primary-custom{background:linear-gradient(135deg,#f59e0b,#f97316)!important;box-shadow:0 8px 22px rgba(249,115,22,.35)}
+.pvinfo{display:block;margin-top:6px;text-align:center;font-weight:700;color:#1d4ed8;font-size:.84rem}
+#mapPreview{border-radius:16px;overflow:hidden;box-shadow:0 10px 26px rgba(15,23,42,.14)}
+@media (prefers-reduced-motion:reduce){.scene *,.file-upload-text svg{animation:none!important}}
+@media(max-width:900px){.portal-banner{grid-template-columns:1fr;padding:22px}.portal-banner h1{font-size:1.6rem}}
 </style>
 </head>
 <body class="portal-lock">
@@ -681,6 +725,7 @@
         <button class="portal-btn" onclick="logoutPortal()">Sair</button>
       </div>
     </div>
+    <div class="portal-banner"><div><span class="pb-chip">☀ Energia solar para todos</span><h1>Planeje o telhado, <span>descubra a economia.</span></h1><p>Escolha um projeto ou comece um novo: envie o desenho do telhado, escolha a placa e veja o resultado em poucos passos.</p><button class="portal-btn primary" onclick="novoProjeto()">＋ Começar novo projeto</button></div><div data-scene></div></div>
     <div class="portal-grid">
       <div class="portal-stat"><div class="label">Projetos</div><div class="value" id="statProjects">0</div><div class="sub">Seus projetos salvos</div></div>
       <div class="portal-stat"><div class="label">Análises</div><div class="value" id="statAnalyses">0</div><div class="sub">Processamentos realizados</div></div>
@@ -785,6 +830,7 @@
                             </div>
                         </div>
                     </div>
+                    <div class="scene-host" data-scene></div>
                     <div id="heroMeshPreview" aria-live="polite">
                         <h3>Modelo 3D otimizado</h3>
                         <p>Visualização da malha fotogramétrica com os módulos fotovoltaicos posicionados sobre o telhado.</p>
@@ -1449,6 +1495,7 @@
             const data = drawControl.getAll();
             if(data.features.length > 0) {
                 geojsonLivreDesenhado = data;
+                if (window.agendarPrevia) window.agendarPrevia();
                 Swal.fire({
                     toast: true, position: 'top-end', icon: 'success',
                     title: 'Polígono salvo (' + areaLivreCalculadaM2.toFixed(1) + ' m²)',
@@ -2221,6 +2268,8 @@
                         setTimeout(() => { map.resize(); }, 200);
                         
                         loadGeojsonToMap(data.geojson);
+                        window.PV_ID = data.preview_id || null; window.PV_GEO = data.geojson;
+                        if (window.agendarPrevia) window.agendarPrevia();
                         
                         Swal.fire({
                             toast: true, position: 'top-end', icon: 'success',
@@ -2895,10 +2944,75 @@ function resetarAgora(){
   try{ if(drawControl) drawControl.deleteAll(); geojsonLivreDesenhado=null; areaLivreCalculadaM2=0; }catch(e){}
   try{ restaurarCanvas3DNoEditor(); limparDesenhoMesh3D(); if(meshObject&&scene){scene.remove(meshObject); meshObject=null;} const tb=$('mesh-toolbar'); if(tb) tb.style.display='none'; const hp=$('heroMeshPreview'); if(hp) hp.classList.remove('visible'); }catch(e){}
   try{ if(finalMap){ ['placas-3d-layer','predios-3d-layer'].forEach(i=>{if(finalMap.getLayer(i)) finalMap.removeLayer(i);}); ['placas-final-src','predios-final-src'].forEach(i=>{if(finalMap.getSource(i)) finalMap.removeSource(i);}); } }catch(e){}
+  window.PV_ID=null; window.PV_GEO=null; [map,drawMap].forEach(m=>{try{const q=m&&m.getSource('modulos-prev'); if(q) q.setData({type:'FeatureCollection',features:[]});}catch(e){}}); document.querySelectorAll('.pvinfo').forEach(e=>e.textContent='');
   $('resultadoArea').style.display='none';
   switchTab('geo'); window.scrollTo({top:0,behavior:'smooth'});
   Swal.fire({toast:true,position:'top-end',icon:'success',title:'Dados resetados',showConfirmButton:false,timer:1600});
 }
+</script>
+
+<script>
+/* ===== Cena animada, prévia das placas sobre o telhado e etapa 2 travada ===== */
+(function(){
+  const $=id=>document.getElementById(id);
+  const SCENE='<svg class="scene" viewBox="0 0 520 300" aria-hidden="true"><defs><linearGradient id="sk__ID__" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f172a"/><stop offset=".6" stop-color="#1e3a8a"/><stop offset="1" stop-color="#f59e0b"/></linearGradient><radialGradient id="sn__ID__"><stop offset="0" stop-color="#fff7d6"/><stop offset=".5" stop-color="#fbbf24"/><stop offset="1" stop-color="#f59e0b" stop-opacity="0"/></radialGradient></defs>'+
+  '<rect width="520" height="300" rx="22" fill="url(#sk__ID__)"/><g fill="#fff"><circle class="tw" cx="60" cy="40" r="1.6"/><circle class="tw d2" cx="150" cy="70" r="1.2"/><circle class="tw d3" cx="260" cy="30" r="1.5"/><circle class="tw" cx="330" cy="62" r="1.2"/><circle class="tw d2" cx="470" cy="38" r="1.6"/></g>'+
+  '<circle cx="410" cy="215" r="74" fill="url(#sn__ID__)"/><g class="spin" style="transform-origin:410px 215px"><circle cx="410" cy="215" r="60" fill="none" stroke="#fde68a" stroke-width="3" stroke-dasharray="7 24" stroke-linecap="round"/></g><circle cx="410" cy="215" r="30" fill="#fbbf24"/>'+
+  '<g class="cl" fill="#fff" opacity=".85"><ellipse cx="110" cy="95" rx="34" ry="11"/><ellipse cx="134" cy="88" rx="22" ry="12"/></g><g class="cl d2" fill="#fff" opacity=".7"><ellipse cx="380" cy="62" rx="28" ry="9"/><ellipse cx="398" cy="56" rx="18" ry="10"/></g>'+
+  '<g fill="#0b1220" opacity=".92"><rect x="14" y="170" width="52" height="112"/><rect x="72" y="150" width="40" height="132"/><rect x="440" y="160" width="44" height="122"/><rect x="488" y="192" width="30" height="90"/></g><g fill="#fde68a" opacity=".7"><rect class="tw" x="24" y="186" width="8" height="8"/><rect class="tw d2" x="44" y="206" width="8" height="8"/><rect class="tw d3" x="82" y="170" width="8" height="8"/><rect class="tw" x="452" y="180" width="8" height="8"/></g>'+
+  '<rect x="130" y="192" width="250" height="90" fill="#e2e8f0"/><g fill="#94a3b8"><rect x="150" y="212" width="26" height="26"/><rect x="200" y="212" width="26" height="26"/><rect x="250" y="212" width="26" height="26"/><rect x="300" y="212" width="26" height="26"/></g><rect x="120" y="180" width="270" height="12" fill="#475569"/>'+
+  '<g fill="#2563eb" stroke="#93c5fd" stroke-width="1"><polygon class="pn" points="140,178 180,178 186,160 146,160"/><polygon class="pn d2" points="188,178 228,178 234,160 194,160"/><polygon class="pn d3" points="236,178 276,178 282,160 242,160"/><polygon class="pn" points="284,178 324,178 330,160 290,160"/></g>'+
+  '<g fill="#fde68a"><circle class="up" cx="165" cy="160" r="3"/><circle class="up d2" cx="215" cy="160" r="2.5"/><circle class="up d3" cx="262" cy="160" r="3"/><circle class="up d2" cx="310" cy="160" r="2.5"/></g>'+
+  '<rect x="338" y="158" width="5" height="20" fill="#1e293b"/><rect x="346" y="158" width="5" height="20" fill="#1e293b"/><rect x="336" y="134" width="16" height="26" rx="4" fill="#f97316"/><circle cx="344" cy="126" r="7" fill="#f5c9a0"/><path d="M336 126a8 8 0 0 1 16 0z" fill="#fbbf24"/>'+
+  '<g class="arm"><line x1="350" y1="140" x2="372" y2="118" stroke="#f5c9a0" stroke-width="5" stroke-linecap="round"/><polygon points="366,116 392,104 398,114 372,126" fill="#3b82f6" stroke="#bfdbfe"/></g><rect x="0" y="282" width="520" height="18" fill="#0b1220"/></svg>';
+  document.querySelectorAll('[data-scene]').forEach((h,i)=>{ h.innerHTML=SCENE.replace(/__ID__/g,'s'+i); });
+
+  // --- prévia das placas sobre o telhado (SIG e Desenho Livre) ---
+  let timer=null, ctrl=null, seq=0;
+  const info=txt=>document.querySelectorAll('.pvinfo').forEach(e=>e.textContent=txt);
+  document.querySelectorAll('.modbox').forEach(b=>{ if(!b.querySelector('.pvinfo')){ const d=document.createElement('div'); d.className='pvinfo'; b.appendChild(d); } });
+  function desenhar(m,geo,extrude){
+    if(!m) return;
+    const ap=()=>{
+      const src=m.getSource('modulos-prev'); if(src){ src.setData(geo); return; }
+      m.addSource('modulos-prev',{type:'geojson',data:geo});
+      m.addLayer(extrude?{id:'modulos-prev-layer',type:'fill-extrusion',source:'modulos-prev',paint:{'fill-extrusion-color':'#1d4ed8','fill-extrusion-base':['coalesce',['get','altura'],3],'fill-extrusion-height':['+',['coalesce',['get','altura'],3],0.4],'fill-extrusion-opacity':0.95}}
+        :{id:'modulos-prev-layer',type:'fill',source:'modulos-prev',paint:{'fill-color':'#2563eb','fill-opacity':0.85,'fill-outline-color':'#bfdbfe'}});
+    };
+    if(m.isStyleLoaded()) ap(); else m.once('idle',ap);
+  }
+  async function rodar(){
+    const modo=modoAnaliseAtivo; const body={mod_l:$('mod_l').value,mod_w:$('mod_w').value,potencia:$('potencia').value,espacamento:$('espacamento').value,recuo:$('recuo').value};
+    if(modo==='geo'){ if(!window.PV_ID&&!window.PV_GEO) return; if(window.PV_ID) body.preview_id=window.PV_ID; else body.geojson=window.PV_GEO; }
+    else if(modo==='draw'){ if(!geojsonLivreDesenhado) return; body.geojson=geojsonLivreDesenhado; }
+    else return;
+    const my=++seq; if(ctrl) ctrl.abort(); ctrl=new AbortController(); info('Calculando as placas…');
+    const post=b=>fetch('/preview_modulos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b),signal:ctrl.signal});
+    try{
+      let r=await post(body);
+      if(r.status===404&&modo==='geo'&&window.PV_GEO){ delete body.preview_id; body.geojson=window.PV_GEO; r=await post(body); }
+      const d=await r.json(); if(my!==seq) return;
+      if(!r.ok||d.erro){ info(d.erro||'Prévia indisponível'); return; }
+      desenhar(modo==='geo'?map:drawMap,d.geojson,modo==='geo');
+      info('≈ '+d.total_modulos+' placas · '+d.potencia_kwp+' kWp (prévia'+(d.parcial?' parcial':'')+')');
+    }catch(e){ if(e.name!=='AbortError') info('Prévia indisponível'); }
+  }
+  window.agendarPrevia=function(){ clearTimeout(timer); timer=setTimeout(rodar,450); };
+  ['mod_l','mod_w','potencia','espacamento','recuo'].forEach(id=>$(id)&&$(id).addEventListener('input',window.agendarPrevia));
+  $('kit-select').addEventListener('change',window.agendarPrevia);
+
+  // --- etapa 2 (Parâmetros) só depois de enviar os dados da etapa 1 ---
+  const pronto=m=> m==='geo' ? !!($('gpkg').files&&$('gpkg').files.length) : m==='draw' ? !!geojsonLivreDesenhado : !!(groupPlacas3D&&groupPlacas3D.children.length);
+  const MSG={geo:'Primeiro envie o arquivo do telhado (.gpkg, .geojson ou .zip).',draw:'Primeiro desenhe o telhado no mapa e salve o polígono.','3d':'Primeiro carregue o modelo 3D, marque o telhado e clique em "Renderizar placas".'};
+  const botoes=[...document.querySelectorAll('button')].filter(b=>(b.getAttribute('onclick')||'').includes("'tec'"));
+  function travas(){ const ok=pronto(modoAnaliseAtivo); $('tab-tec').classList.toggle('locked',!ok); botoes.forEach(b=>b.classList.toggle('locked',!ok)); }
+  setInterval(travas,500); travas();
+  const o2=window.switchTab;
+  window.switchTab=function(p){
+    if(p==='tec'&&!pronto(modoAnaliseAtivo)){ Swal.fire({icon:'info',title:'Falta a etapa 1',text:MSG[modoAnaliseAtivo]||MSG.geo,confirmButtonColor:'#f59e0b'}); return; }
+    o2(p);
+  };
+})();
 </script>
 </body>
 </html>
