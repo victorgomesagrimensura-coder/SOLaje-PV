@@ -1248,7 +1248,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
         <div class="container hero-content">
             <div class="row align-items-center">
                 
-                <div class="col-lg-6 col-md-12">
+                <div class="col-lg-5 col-md-12 hero-left">
                     <div class="hero-text-block">
                         <div class="hero-badge">Democratizando a Energia</div>
                         <h1 class="hero-title">A luz do sol <span>pertence a todos nós.</span></h1>
@@ -1271,9 +1271,61 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                         <h3>Modelo 3D otimizado</h3>
                         <p>Visualização da malha fotogramétrica com os módulos fotovoltaicos posicionados sobre o telhado.</p>
                     </div>
+                    <div id="resultadoArea">
+                            <div class="result-card">
+                                <svg class="result-icon" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+                                <h4>Análise Concluída com Sucesso!</h4>
+                                
+                                <div class="row mt-3">
+                                    <div class="col-md-6">
+                                        <div class="metric-badge">
+                                            <strong>Módulos Encaixados:</strong> <span id="resModulos" class="fw-bold text-dark">0</span>
+                                        </div>
+                                        <div class="metric-badge">
+                                            <strong>Potência Estimada:</strong> <span id="resPotencia" class="fw-bold text-success">0.00 kWp</span>
+                                        </div>
+                                        <div class="metric-badge">
+                                            <strong>Energia Estimada:</strong> <span id="resEnergia" class="fw-bold text-primary">0 kWh/ano</span>
+                                        </div>
+                                        <div class="metric-badge">
+                                            <strong>Rend. Específico:</strong> <span id="resRendimento" class="fw-bold text-dark">0 kWh/kWp</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="metric-badge">
+                                            <strong>PR Ajustado:</strong> <span id="resPR" class="fw-bold text-dark">0 %</span>
+                                        </div>
+                                        <div class="metric-badge">
+                                            <strong>CO₂ Evitado:</strong> <span id="resCO2" class="fw-bold text-dark">0 kg/ano</span>
+                                        </div>
+                                        <div class="metric-badge">
+                                            <strong>Receita Anual:</strong> <span id="resReceita" class="fw-bold text-success">R$ 0,00</span>
+                                        </div>
+                                        <div class="metric-badge" id="custoWrapper" style="display:none;">
+                                            <strong>Custo de Implantação:</strong> <span id="resCusto" class="fw-bold text-danger">R$ 0,00</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="metric-badge text-center w-100 mt-2" style="background-color: #fef3c7; border-left-color: #f59e0b;">
+                                    <strong>Payback (Retorno):</strong> <span id="resPayback" class="fw-bold text-dark" style="font-size:1.15rem;">0 anos</span>
+                                </div>
+
+                                <div id="mapFinal3D"></div>
+
+                                <p id="resultText" class="mb-0 text-muted mt-3 text-center">Todos os relatórios e layouts foram gerados.</p>
+                                
+                                <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
+                                    <a id="downloadLink" href="#" class="btn btn-outline-secondary btn-sm fw-bold px-3" download style="border-radius: 50px;">Baixar Geometria Original</a>
+                                    <a id="downloadPdf" href="#" class="btn btn-outline-danger btn-sm fw-bold px-3" download style="border-radius: 50px;">📄 Baixar Relatório PDF</a>
+                                    <a id="openMap" href="#" target="_blank" class="btn btn-outline-primary btn-sm fw-bold px-3" style="border-radius: 50px;">🗺️ Dashboard 3D Web</a>
+                                    <button type="button" id="btnRelatorioSolaje" class="btn btn-sm fw-bold px-3 btn-solaje-report" onclick="gerarRelatorioSolaje()">📑 Relatório Técnico SOLaje</button>
+                                </div>
+                                <div class="sl-report-hint">O relatório técnico usa a vista atual do visualizador 3D — ajuste zoom e rotação antes de gerar.</div>
+                            </div>
+                    </div>
                 </div>
 
-                <div class="col-lg-6 col-md-12" id="calculadora">
+                <div class="col-lg-7 col-md-12" id="calculadora">
                     <div class="calculator-card">
                         
                         <div class="calc-header">
@@ -1325,9 +1377,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                                     </div>
                                 </div>
                                 
-                                <div class="text-end mt-4">
-                                    <button type="button" class="btn-primary-custom" style="width: auto; padding: 10px 30px; margin-left: auto;" onclick="switchTab('tec')">Avançar Parâmetros →</button>
-                                </div>
+                                <div class="pane-end"></div>
                             </div>
 
                             <div id="pane-3d" class="form-pane">
@@ -1390,9 +1440,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                                     </div>
                                 </div>
                                 
-                                <div class="text-end mt-4">
-                                    <button type="button" class="btn-primary-custom" style="width: auto; padding: 10px 30px; margin-left: auto;" onclick="switchTab('tec')">Avançar Parâmetros →</button>
-                                </div>
+                                <div class="pane-end"></div>
                             </div>
 
                             <div id="pane-draw" class="form-pane">
@@ -1419,9 +1467,7 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                                     <div class="d-flex gap-2"><button type="button" class="btn btn-outline-danger btn-sm px-3 py-2 fw-bold" onclick="limparDesenhoLivre()" title="Apaga o polígono e permite desenhar de novo">🗑 Apagar e redesenhar</button><button type="button" class="btn btn-success btn-sm px-4 py-2 fw-bold" onclick="confirmarDesenhoLivre()">Salvar Polígono</button></div>
                                 </div>
 
-                                <div class="text-end mt-4">
-                                    <button type="button" class="btn-primary-custom" style="width: auto; padding: 10px 30px; margin-left: auto;" onclick="switchTab('tec')">Avançar Parâmetros →</button>
-                                </div>
+                                <div class="pane-end"></div>
                             </div>
 
                             <div id="pane-tec" class="form-pane">
@@ -1443,14 +1489,6 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                                     </select>
                                 </div>
 
-                                <div class="form-group">
-                                    <label class="form-label" for="tipo_telhado">Tipo de Telhado (Relevante p/ visualização SIG/Draw)</label>
-                                    <select id="tipo_telhado" name="tipo_telhado" class="form-control-custom">
-                                        <option value="laje" selected>🏢 Laje (Plana / Padrão)</option>
-                                        <option value="convencional">🏠 Telhado Convencional (Inclinado)</option>
-                                    </select>
-                                </div>
-
                                 <h5 class="mb-3" style="font-size: 1rem; color: var(--dark-color);">Especificações do Módulo</h5>
 
                                 <div class="row">
@@ -1468,26 +1506,33 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                                     </div>
                                 </div>
 
-                                <div class="row">
-                                    <div class="col-6 form-group">
-                                        <label class="form-label">Espaçamento Interno (m)</label>
+                                </div>
+
+                            <div id="genBar" class="gen-bar">
+                                <div class="gen-title">Ajustes do layout</div>
+                                <div class="row g-2">
+                                    <div class="col-5">
+                                        <label class="form-label" for="tipo_telhado">Tipo de telhado</label>
+                                        <select id="tipo_telhado" name="tipo_telhado" class="form-control-custom">
+                                            <option value="laje" selected>🏢 Laje (plana)</option>
+                                            <option value="convencional">🏠 Convencional (inclinado)</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-3">
+                                        <label class="form-label" title="Espaço entre as placas">Espaçamento (m)</label>
                                         <input type="number" step="0.01" name="espacamento" id="espacamento" class="form-control-custom" value="0.50" required>
                                     </div>
-                                    <div class="col-6 form-group">
-                                        <label class="form-label">Recuo de Borda (m)</label>
+                                    <div class="col-4">
+                                        <label class="form-label" title="Distância mínima da borda do telhado">Recuo de borda (m)</label>
                                         <input type="number" step="0.01" name="recuo" id="recuo" class="form-control-custom" value="0.30" required>
                                     </div>
                                 </div>
-
-                                <div class="d-flex gap-2 mt-3">
-                                    <button type="button" class="btn-secondary-custom" onclick="voltarParaAbaOrigem()">← Voltar</button>
-                                    <button type="submit" id="btnSubmit" class="btn-primary-custom flex-grow-1">
-                                        <span id="btnText">GERAR OTIMIZAÇÃO GRÁTIS</span>
-                                        <div class="spinner-border text-light" id="btnSpinner" role="status">
-                                            <span class="visually-hidden">Loading...</span>
-                                        </div>
-                                    </button>
-                                </div>
+                                <button type="submit" id="btnSubmit" class="btn-primary-custom">
+                                    <span id="btnText">GERAR OTIMIZAÇÃO GRÁTIS</span>
+                                    <div class="spinner-border text-light" id="btnSpinner" role="status">
+                                        <span class="visually-hidden">Loading...</span>
+                                    </div>
+                                </button>
                                 <div id="optimizationProgress" role="status" aria-live="polite">
                                     <div class="d-flex align-items-center justify-content-between gap-2">
                                         <strong id="optimizationProgressText">Preparando a otimização...</strong>
@@ -1499,59 +1544,6 @@ document.addEventListener("DOMContentLoaded",function(){document.querySelectorAl
                             </div>
 
                         </form>
-
-                        <div id="resultadoArea">
-                            <div class="result-card">
-                                <svg class="result-icon" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
-                                <h4>Análise Concluída com Sucesso!</h4>
-                                
-                                <div class="row mt-3">
-                                    <div class="col-md-6">
-                                        <div class="metric-badge">
-                                            <strong>Módulos Encaixados:</strong> <span id="resModulos" class="fw-bold text-dark">0</span>
-                                        </div>
-                                        <div class="metric-badge">
-                                            <strong>Potência Estimada:</strong> <span id="resPotencia" class="fw-bold text-success">0.00 kWp</span>
-                                        </div>
-                                        <div class="metric-badge">
-                                            <strong>Energia Estimada:</strong> <span id="resEnergia" class="fw-bold text-primary">0 kWh/ano</span>
-                                        </div>
-                                        <div class="metric-badge">
-                                            <strong>Rend. Específico:</strong> <span id="resRendimento" class="fw-bold text-dark">0 kWh/kWp</span>
-                                        </div>
-                                    </div>
-                                    <div class="col-md-6">
-                                        <div class="metric-badge">
-                                            <strong>PR Ajustado:</strong> <span id="resPR" class="fw-bold text-dark">0 %</span>
-                                        </div>
-                                        <div class="metric-badge">
-                                            <strong>CO₂ Evitado:</strong> <span id="resCO2" class="fw-bold text-dark">0 kg/ano</span>
-                                        </div>
-                                        <div class="metric-badge">
-                                            <strong>Receita Anual:</strong> <span id="resReceita" class="fw-bold text-success">R$ 0,00</span>
-                                        </div>
-                                        <div class="metric-badge" id="custoWrapper" style="display:none;">
-                                            <strong>Custo de Implantação:</strong> <span id="resCusto" class="fw-bold text-danger">R$ 0,00</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="metric-badge text-center w-100 mt-2" style="background-color: #fef3c7; border-left-color: #f59e0b;">
-                                    <strong>Payback (Retorno):</strong> <span id="resPayback" class="fw-bold text-dark" style="font-size:1.15rem;">0 anos</span>
-                                </div>
-
-                                <div id="mapFinal3D"></div>
-
-                                <p id="resultText" class="mb-0 text-muted mt-3 text-center">Todos os relatórios e layouts foram gerados.</p>
-                                
-                                <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
-                                    <a id="downloadLink" href="#" class="btn btn-outline-secondary btn-sm fw-bold px-3" download style="border-radius: 50px;">Baixar Geometria Original</a>
-                                    <a id="downloadPdf" href="#" class="btn btn-outline-danger btn-sm fw-bold px-3" download style="border-radius: 50px;">📄 Baixar Relatório PDF</a>
-                                    <a id="openMap" href="#" target="_blank" class="btn btn-outline-primary btn-sm fw-bold px-3" style="border-radius: 50px;">🗺️ Dashboard 3D Web</a>
-                                    <button type="button" id="btnRelatorioSolaje" class="btn btn-sm fw-bold px-3 btn-solaje-report" onclick="gerarRelatorioSolaje()">📑 Relatório Técnico SOLaje</button>
-                                </div>
-                                <div class="sl-report-hint">O relatório técnico usa a vista atual do visualizador 3D — ajuste zoom e rotação antes de gerar.</div>
-                            </div>
-                        </div>
 
                     </div>
                 </div>
@@ -3401,10 +3393,10 @@ async function toggleAdminDashboard() {
   }
   function criarCaixa(paneId,cloneId){
     const p=$(paneId); if(!p) return;
-    const btn=[...p.querySelectorAll('button')].find(b=>(b.getAttribute('onclick')||'').includes("'tec'")); if(!btn) return;
+    const btn=p.querySelector('.pane-end'); if(!btn) return;
     const box=document.createElement('div'); box.className='modbox';
     box.innerHTML='<label class="form-label" for="'+cloneId+'">3. Tipo de placa <small class="text-muted fw-normal">(o tamanho muda quantas placas cabem)</small></label><select id="'+cloneId+'" class="form-control-custom kit-clone"></select>'+camposManualHTML()+'<div class="mviz-host"></div><small class="minfo"></small>'+orientHTML('2d');
-    btn.parentElement.parentElement.insertBefore(box,btn.parentElement);
+    btn.parentElement.insertBefore(box,btn);
     const sel=box.querySelector('select'); sel.innerHTML=ks.innerHTML; sel.value=ks.value;
     sel.addEventListener('change',function(){ ks.value=this.value; ks.dispatchEvent(new Event('change')); });
   }
@@ -3421,13 +3413,13 @@ async function toggleAdminDashboard() {
     tec:['⚙️','Escolha a placa e as folgas. Quanto maior a placa, menos placas cabem no telhado.']};
   function passos(p){
     if(p&&DICAS[p]){ $('dicaIco').textContent=DICAS[p][0]; $('dicaTxt').textContent=DICAS[p][1]; }
-    const tec=$('pane-tec').classList.contains('active'), res=($('resultadoArea').style.display==='block');
+    const tec=!!(window.__pronto&&window.__pronto(modoAnaliseAtivo)), res=($('resultadoArea').style.display==='block');
     const st=[...document.querySelectorAll('#steps .st')];
     st[0].className='st '+((tec||res)?'ok':'on'); st[1].className='st '+(res?'ok':(tec?'on':'')); st[2].className='st '+(res?'on':'');
   }
   const orig=window.switchTab; window.switchTab=function(p){ orig(p); passos(p); };
   new MutationObserver(()=>passos()).observe($('resultadoArea'),{attributes:true,attributeFilter:['style']});
-  passos('geo');
+  passos('geo'); window.__passos=passos;
 })();
 
 /* ===== Resetar dados: limpa arquivos, desenhos, malha 3D e resultados (mantém a placa escolhida) ===== */
@@ -3505,10 +3497,10 @@ function resetarAgora(){
   $('kit-select').addEventListener('change',window.agendarPrevia);
 
   // --- etapa 2 (Parâmetros) só depois de enviar os dados da etapa 1 ---
-  const pronto=m=> m==='geo' ? !!($('gpkg').files&&$('gpkg').files.length) : m==='draw' ? !!geojsonLivreDesenhado : !!(groupPlacas3D&&groupPlacas3D.children.length);
+  const pronto=window.__pronto=m=> m==='geo' ? !!($('gpkg').files&&$('gpkg').files.length) : m==='draw' ? !!geojsonLivreDesenhado : !!(groupPlacas3D&&groupPlacas3D.children.length);
   const MSG={geo:'Primeiro envie o arquivo do telhado (.gpkg, .geojson ou .zip).',draw:'Primeiro desenhe o telhado no mapa e salve o polígono.','3d':'Primeiro carregue o modelo 3D, marque o telhado e clique em "Renderizar placas".'};
   const botoes=[...document.querySelectorAll('button')].filter(b=>(b.getAttribute('onclick')||'').includes("'tec'"));
-  function travas(){ const ok=pronto(modoAnaliseAtivo); $('tab-tec').classList.toggle('locked',!ok); botoes.forEach(b=>b.classList.toggle('locked',!ok)); }
+  function travas(){ const ok=pronto(modoAnaliseAtivo); $('tab-tec').classList.toggle('locked',!ok); botoes.forEach(b=>b.classList.toggle('locked',!ok)); const bs=$('btnSubmit'); if(bs) bs.classList.toggle('locked',!ok); if(window.__passos) window.__passos(); }
   setInterval(travas,500); travas();
   const o2=window.switchTab;
   window.switchTab=function(p){
@@ -4254,6 +4246,22 @@ html{font-size:14px}
 .sj-pop .swal2-cancel{background:#f1f5f9!important;color:#475569!important;border-radius:12px!important;font-weight:700!important;font-size:.88rem!important;padding:10px 18px!important}
 .sj-pop .swal2-validation-message{margin:0 24px 6px!important;border-radius:10px!important}
 
+
+/* ===== SOLaje: sem aba Parâmetros + colunas equilibradas ===== */
+#tab-tec,#pane-tec{display:none!important}
+.pane-end{height:2px}
+.gen-bar{margin-top:14px;padding:12px 14px 14px;border:1px solid #e5e7eb;border-radius:14px;background:#fff}
+.gen-title{font-size:.72rem;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#6b7280;margin-bottom:6px}
+.gen-bar .form-control-custom{padding:7px 9px!important;font-size:.8rem!important}
+.gen-bar .btn-primary-custom{margin-top:12px;width:100%}
+.gen-bar .btn-primary-custom.locked{opacity:.6;filter:grayscale(.4)}
+.hero-left #resultadoArea{margin-top:18px}
+.hero-left .result-card{margin-top:0}
+.hero-left #mapFinal3D{height:300px}
+@media(min-width:992px){
+  .hero-content{max-width:1360px}
+  .hero-left{padding-right:18px}
+}
 </style>
 <script id="solaje-manual">
 /* ===== SOLaje: inserção manual de placas (SIG e Desenho Livre) + barra do automático ===== */
